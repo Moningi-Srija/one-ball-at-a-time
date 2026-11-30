@@ -62,6 +62,7 @@ function setup(sessions = [], view = {}) {
       { id: 'glow_up', label: 'Glow Up', icon: '💪', color: '#6bbf6b' },
     ],
     FOCUS_LEVELS: {},
+    laptopUI: { focusStatus: () => ({ state: 'available', disabled: false }) },
     CHART_COLORS: {},
     UNIT_LABEL: { day: 'day', week: 'week', month: 'month' },
     baseChartOptions: options => options,

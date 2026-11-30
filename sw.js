@@ -1,4 +1,4 @@
-const CACHE_NAME = 'one-ball-shell-v21';
+const CACHE_NAME = 'one-ball-shell-v22';
 const SHELL_FILES = [
   '/offline.html',
   '/style.css',
@@ -11,6 +11,8 @@ const SHELL_FILES = [
   '/progress-rewards.js',
   '/progress-floating.js',
   '/progress.js',
+  '/laptop-logic.js',
+  '/laptop.js',
   '/app.js',
   '/assets/app-icon-192.png',
   '/assets/app-icon-512.png'

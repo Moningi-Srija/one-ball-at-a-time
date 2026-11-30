@@ -906,11 +906,13 @@ function rangeSubLabel(period, offset) {
 
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.addEventListener('click', () => {
+    laptopUI.hidePattern();
+    if (new URLSearchParams(window.location.search).get('tab') === 'laptop') setLaptopViewQuery(btn.dataset.tab);
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
-    if (btn.dataset.tab === 'board') renderBoard(true);
+    if (btn.dataset.tab === 'board') { renderBoard(true); laptopUI.open(); }
     if (btn.dataset.tab === 'goal-calendar') renderGoalCalendar();
     if (btn.dataset.tab === 'countdowns') renderCountdowns();
     if (btn.dataset.tab === 'notes') {
@@ -931,9 +933,32 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   });
 });
 
+function setLaptopViewQuery(tab) {
+  const url = new URL(window.location.href);
+  url.searchParams.set('tab', tab);
+  window.history.replaceState(null, '', url);
+}
+
+function navigateLaptopView(tab) {
+  if (tab !== 'laptop') {
+    document.querySelector('.tab-btn[data-tab="board"]').click();
+    document.querySelector('#laptopGoal button')?.focus();
+    document.getElementById('laptopGoal').scrollIntoView({ block: 'start' });
+    return;
+  }
+  document.querySelectorAll('.tab-panel').forEach(panel => panel.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(button => button.classList.toggle('active', button.dataset.tab === 'board'));
+  document.getElementById('tab-laptop').classList.add('active');
+  setLaptopViewQuery('laptop');
+  laptopUI.showPattern();
+  document.getElementById('laptopPattern').scrollIntoView({ block: 'start' });
+  updateFocusMiniTimer();
+}
+
 function applyDeepLinkFromQuery() {
   const params = new URLSearchParams(window.location.search);
   const requestedTab = params.get('tab');
+  if (requestedTab === 'laptop') { navigateLaptopView('laptop'); return; }
   if (!['board', 'goal-calendar', 'countdowns', 'progress', 'notes', 'cp-notebook', 'focus', 'analytics', 'expenses'].includes(requestedTab)) return;
   const tabButton = document.querySelector(`.tab-btn[data-tab="${requestedTab}"]`);
   if (!tabButton) return;
@@ -4274,6 +4299,9 @@ function openFocusFinishModal() {
   const finishCopy = document.getElementById('focusFinishCopy');
   const elapsed = focusElapsedSeconds(activeFocusSession);
   const recorded = focusSecondsForSaving(activeFocusSession, elapsed);
+  const countLaptop = document.getElementById('focusFinishLaptop');
+  countLaptop.checked = false;
+  countLaptop.disabled = recorded < 60;
   if (activeFocusSession.mode === 'countdown') {
     finishCopy.textContent = elapsed >= activeFocusSession.plannedSeconds
       ? `This countdown will save ${formatFocusHuman(recorded, { precise: true })}. Time after the goal is not added.`
@@ -4306,6 +4334,7 @@ async function finishFocusSession(event) {
   button.disabled = true;
   button.textContent = 'Saving…';
   const level = document.getElementById('focusFinishLevel').value;
+  const countLaptop = document.getElementById('focusFinishLaptop').checked;
   const body = {
     focusLevel: level || null,
     note: document.getElementById('focusFinishNote').value.trim().slice(0, 1000),
@@ -4320,6 +4349,25 @@ async function finishFocusSession(event) {
   closeFocusFinishModal({ restoreFocus: false });
   renderFocusSneak();
   showToast(`${formatFocusHuman(saved.elapsedSeconds, { precise: true })} of focus saved. Imperfect action still counts.`);
+  if (countLaptop) await countFocusTowardLaptop(saved);
+}
+
+async function countFocusTowardLaptop(session, button = null) {
+  if (button) { button.disabled = true; button.textContent = 'Counting…'; }
+  const notice = document.getElementById('focusLaptopNotice');
+  const message = document.getElementById('focusLaptopMessage');
+  notice.hidden = false;
+  message.textContent = 'Your Focus session is saved. Adding its minutes to the laptop log…';
+  try {
+    const result = await laptopUI.countFocusSession(session);
+    message.textContent = result.ok
+      ? 'Counted toward your laptop goal. This session can only be imported once.'
+      : `Your Focus session is safe. ${result.error || 'Laptop time could not be confirmed.'}${result.pending ? ' Open the laptop tracker to retry safely.' : ''}`;
+  } catch {
+    message.textContent = 'Your Focus session is safe. Open the laptop tracker to check its minutes before trying again.';
+  } finally {
+    if (document.getElementById('tab-focus').classList.contains('active')) renderFocusLog(focusSessionsInPeriod());
+  }
 }
 
 async function refreshActiveFocusSession({ throwOnError = false } = {}) {
@@ -4650,7 +4698,18 @@ function renderFocusLog(sessions) {
       remove.dataset.deleteFocusId = String(session.id);
       remove.setAttribute('aria-label', `Delete ${title.textContent}, ${duration.textContent}, from ${dateLabel.textContent}`);
       remove.addEventListener('click', () => deleteFocusSession(session.id, remove));
-      actions.append(edit, remove);
+      const laptop = document.createElement('button');
+      laptop.type = 'button';
+      laptop.className = 'btn ghost small focus-laptop-action';
+      const laptopStatus = laptopUI.focusStatus(session.id);
+      const tooShort = focusSecondsForSaving(session, session.elapsedSeconds) < 60;
+      laptop.textContent = laptopStatus.state === 'counted' ? '✓ In laptop log'
+        : laptopStatus.state === 'removed' ? 'Removed from laptop log'
+          : laptopStatus.state === 'pending' ? 'Save pending — check tracker' : tooShort ? 'Less than 1 minute' : 'Count toward laptop time';
+      laptop.disabled = laptopStatus.disabled || tooShort;
+      laptop.setAttribute('aria-label', `${laptop.textContent}: ${title.textContent}`);
+      laptop.addEventListener('click', () => countFocusTowardLaptop(session, laptop));
+      actions.append(laptop, edit, remove);
       row.append(main, duration, actions);
       day.appendChild(row);
     });
@@ -4881,6 +4940,7 @@ document.getElementById('focusMiniReturn').addEventListener('click', () => docum
 document.getElementById('focusMiniFloat').addEventListener('click', toggleFocusPictureInPicture);
 document.getElementById('focusMiniToggle').addEventListener('click', () => runFocusAction(activeFocusSession?.status === 'paused' ? 'resume' : 'pause'));
 document.getElementById('focusFinishForm').addEventListener('submit', finishFocusSession);
+document.getElementById('openLaptopFromFocus').addEventListener('click', () => navigateLaptopView('laptop'));
 document.getElementById('cancelFocusFinish').addEventListener('click', () => closeFocusFinishModal());
 document.getElementById('focusFinishBackdrop').addEventListener('click', event => {
   if (event.target === event.currentTarget) closeFocusFinishModal();
@@ -6543,6 +6603,18 @@ const progressUI = window.ProgressUI.mount({
   toast: showToast,
   onUnauthorized: () => showLogin('Your session expired. Sign in to load your progress again.'),
 });
+const laptopUI = window.LaptopUI.mount({
+  document,
+  demo: DEMO_MODE,
+  request: apiRequest,
+  toast: showToast,
+  onNavigate: navigateLaptopView,
+  getFocusSessions: () => focusSessions,
+  onChange: () => {
+    if (document.getElementById('tab-focus').classList.contains('active')) renderFocusLog(focusSessionsInPeriod());
+  },
+  onUnauthorized: () => showLogin('Your session expired. Sign in to load your laptop log again.'),
+});
 
 function configureDemoUi() {
   if (!DEMO_MODE) return;
@@ -6556,11 +6628,13 @@ resetDemoButton.addEventListener('click', () => {
   if (!window.confirm('Reset this browser demo to its original sample tasks?')) return;
   localStorage.removeItem(DEMO_STORAGE_KEY);
   progressUI.resetDemo();
+  laptopUI.resetDemo();
   window.location.reload();
 });
 
 function showLogin(message) {
   progressUI.close();
+  laptopUI.close();
   if (message) {
     sessionNotice.textContent = message;
     sessionNotice.classList.add('show');
@@ -6633,6 +6707,7 @@ async function startApp() {
   initializeFocusPipVideo();
   renderBoard();
   applyDeepLinkFromQuery();
+  laptopUI.open();
   updateFocusMiniTimer();
   updateFocusDocumentTitle();
   publishAndroidWidgetSnapshot();

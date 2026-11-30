@@ -59,9 +59,15 @@
       <p class="life-mantra">I have to live my life to the fullest. I refuse to be someone with no life. I will use my energy completely and live fully. <strong>Carpe diem!</strong></p>
     </div>
     <div class="header-right">
-      <div class="day-clock" aria-label="Current time">
-        <span class="day-clock-label">Still yours</span>
-        <time id="dayClock"></time>
+      <div class="day-overview">
+        <div class="day-clock" aria-label="Current time">
+          <span class="day-clock-label">Still yours</span>
+          <time id="dayClock"></time>
+        </div>
+        <p class="daily-laptop-goal">
+          <span>Daily laptop goal</span>
+          <strong id="dailyLaptopSummary">— / 12h</strong>
+        </p>
       </div>
       <nav class="tabs">
         <button class="tab-btn active" data-tab="board">Board</button>
@@ -84,6 +90,7 @@
 
   <!-- BOARD -->
   <section id="tab-board" class="tab-panel active">
+    <section class="laptop-goal" id="laptopGoal"></section>
     <section class="reminder-featured board-reminder" id="boardReminder" aria-labelledby="boardReminderTitle" hidden>
       <div>
         <h2 class="reminder-kicker" id="boardReminderTitle">Phil’s-osophy · A note to self</h2>
@@ -91,24 +98,6 @@
         <p class="journal-entry-number" id="boardReminderNumber"></p>
       </div>
       <button class="btn ghost small reminder-shuffle" id="openBoardNotes" type="button">Open Phil’s-osophy ↗</button>
-    </section>
-
-    <section class="winter-arc-section" id="winterArcSection" aria-labelledby="winterArcTitle" hidden>
-      <article class="winter-arc-card" id="winterArcCard">
-        <div class="winter-arc-copy">
-          <p class="winter-arc-kicker" id="winterArcKicker"></p>
-          <h2 id="winterArcTitle"></h2>
-          <p id="winterArcMessage"></p>
-        </div>
-        <div class="winter-arc-checks" id="winterArcChecks" role="list" aria-label="Today’s Winter Arc promises"></div>
-        <div class="winter-arc-timeline" id="winterArcTimeline" role="progressbar" aria-label="Winter Arc calendar progress">
-          <span id="winterArcTimelineFill"></span>
-        </div>
-        <div class="winter-arc-footer">
-          <strong id="winterArcShowedUp"></strong>
-          <span id="winterArcSummary"></span>
-        </div>
-      </article>
     </section>
 
     <section class="frog-section" aria-labelledby="frogTitle">
@@ -371,6 +360,11 @@
     <div id="categoryBreakdown" class="category-breakdown"></div>
   </section>
 
+  <!-- LAPTOP PATTERN: reached from the Board, without another navigation tab -->
+  <section id="tab-laptop" class="tab-panel">
+    <div id="laptopPattern"></div>
+  </section>
+
   <!-- FOCUS SESSIONS -->
   <section id="tab-focus" class="tab-panel focus-panel">
     <div class="section-head focus-heading">
@@ -390,6 +384,10 @@
     <section class="focus-room-card" aria-labelledby="focusRoomTitle">
       <div id="focusRoom"></div>
     </section>
+    <div class="focus-laptop-notice" id="focusLaptopNotice" role="status" hidden>
+      <span id="focusLaptopMessage"></span>
+      <button class="btn ghost small" id="openLaptopFromFocus" type="button">Open laptop tracker →</button>
+    </div>
 
     <section class="focus-history" aria-labelledby="focusHistoryTitle">
       <div class="focus-history-head">
@@ -468,6 +466,7 @@
             <h3 id="focusLogTitle">Session log</h3>
             <p class="hint" id="focusLogCount"></p>
             <p class="log-delete-hint">Every saved session can be edited or deleted here.</p>
+            <p class="laptop-method">Worked on your laptop? Count a session toward your laptop goal once, unless you already logged that time manually. Imported minutes stay separate from later Focus edits or deletion.</p>
           </div>
         </div>
         <div id="focusLog" class="focus-log"></div>
@@ -820,6 +819,11 @@
     <label>Session note <span class="hint">(optional)</span>
       <textarea id="focusFinishNote" rows="3" maxlength="1000" placeholder="What moved forward? What should you pick up next?"></textarea>
     </label>
+    <label class="focus-laptop-choice">
+      <input id="focusFinishLaptop" type="checkbox" aria-describedby="focusFinishLaptopHint">
+      <span>Count this session toward my laptop goal</span>
+    </label>
+    <p class="laptop-method" id="focusFinishLaptopHint">Only if this was laptop time you haven’t already logged. Completed whole minutes are copied once; nothing is added automatically.</p>
     <p class="focus-form-error" id="focusFinishError" role="alert"></p>
     <div class="modal-actions">
       <button class="btn ghost" id="cancelFocusFinish" type="button">Keep focusing</button>
@@ -994,6 +998,8 @@
 <script src="/progress-rewards.js"></script>
 <script src="/progress-floating.js"></script>
 <script src="/progress.js"></script>
+<script src="/laptop-logic.js"></script>
+<script src="/laptop.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
