@@ -315,7 +315,7 @@
           busy = false;
           if (dialog) {
             dialog.querySelectorAll('button,input,textarea').forEach(node => { node.disabled = false; });
-            if (pending) dialog.querySelectorAll('input,textarea').forEach(node => { node.disabled = true; });
+            if (pending) dialog.querySelectorAll('input,textarea,.laptop-date-shortcut').forEach(node => { node.disabled = true; });
             dialog.querySelector('[type="submit"]').textContent = pending ? 'Retry save' : 'Save minutes';
           }
           render();
@@ -349,6 +349,20 @@
       };
       const date = field('Day', 'input', 'date', entry?.date || today());
       date.required = true; date.min = '2000-01-01'; date.max = today();
+      const dateShortcuts = el('div', 'laptop-actions laptop-date-shortcuts');
+      dateShortcuts.setAttribute('role', 'group');
+      dateShortcuts.setAttribute('aria-label', 'Quick day selection');
+      for (const [label, offset] of [['Today', 0], ['Yesterday', -1]]) {
+        dateShortcuts.append(button(label, () => {
+          if (busy || pending) return;
+          // Calendar arithmetic preserves yesterday across daylight-saving changes.
+          const day = new Date();
+          day.setDate(day.getDate() + offset);
+          date.max = today();
+          date.value = Logic.localDateKey(day, zone());
+        }, 'btn ghost small laptop-date-shortcut'));
+      }
+      form.append(dateShortcuts);
       const minutes = field('Minutes spent', 'input', 'number', entry?.minutes || '');
       minutes.required = true; minutes.min = '1'; minutes.max = '1440'; minutes.step = '1';
       const note = field('What did you work on? (optional)', 'textarea', null, entry?.note || '');

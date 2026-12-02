@@ -382,6 +382,14 @@
     </div>
 
     <section class="focus-room-card" aria-labelledby="focusRoomTitle">
+      <div class="focus-sound-controls" id="focusSoundControls">
+        <label class="focus-sound-choice" for="focusSoundToggle">
+          <input id="focusSoundToggle" type="checkbox" role="switch" aria-label="Sound at 0:00" aria-describedby="focusSoundStatus">
+          <span>🔔 Sound</span>
+        </label>
+        <button class="focus-sound-test" id="focusSoundTest" type="button" aria-label="Test sound" title="Test sound — keep this page open and your device unmuted. Sleeping browsers may delay the chime.">▶</button>
+        <span id="focusSoundStatus" role="status" class="focus-sound-status"></span>
+      </div>
       <div id="focusRoom"></div>
     </section>
     <div class="focus-laptop-notice" id="focusLaptopNotice" role="status" hidden>
@@ -1000,6 +1008,7 @@
 <script src="/progress.js"></script>
 <script src="/laptop-logic.js"></script>
 <script src="/laptop.js"></script>
+<script src="/focus-sound.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

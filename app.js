@@ -3201,11 +3201,60 @@ const focusDraft = {
   note: '',
 };
 const FOCUS_FLOAT_PREF_KEY = 'one-ball-focus-auto-float-v1';
+const FOCUS_SOUND_PREF_KEY = DEMO_MODE ? 'one-ball-demo-focus-sound-v1' : 'one-ball-focus-sound-v1';
+let focusSoundAllowed = false;
+let focusSound = null;
+focusSound = window.FocusSound.create({
+  window,
+  storage: {
+    getItem: key => localStorage.getItem(key),
+    setItem: (key, value) => localStorage.setItem(key, value),
+  },
+  preferenceKey: FOCUS_SOUND_PREF_KEY,
+  onChange: () => renderFocusSoundControls(),
+});
+function renderFocusSoundControls() {
+  if (!focusSound) return;
+  const status = focusSound.status();
+  const toggle = document.getElementById('focusSoundToggle');
+  const test = document.getElementById('focusSoundTest');
+  toggle.checked = focusSound.enabled();
+  toggle.disabled = !status.supported;
+  test.disabled = !status.supported;
+  document.getElementById('focusSoundControls').title = status.message;
+  document.getElementById('focusSoundStatus').textContent = status.message;
+}
+function syncFocusSound() {
+  const session = focusSoundAllowed && !focusTimerActionPending ? activeFocusSession : null;
+  const saved = Math.max(0, Number(session?.elapsedSeconds) || 0);
+  const syncedAt = Number(session?._syncedAt) || Date.now();
+  const elapsed = saved + (session?.status === 'running' ? Math.max(0, Date.now() - syncedAt) / 1000 : 0);
+  focusSound.sync(session, elapsed);
+}
+document.getElementById('focusSoundToggle').addEventListener('change', event => {
+  focusSound.setEnabled(event.target.checked);
+  syncFocusSound();
+});
+document.getElementById('focusSoundTest').addEventListener('click', async () => {
+  if (!await focusSound.test()) showToast(focusSound.status().message);
+  syncFocusSound();
+});
+window.addEventListener('storage', event => {
+  if (event.key === FOCUS_SOUND_PREF_KEY) {
+    focusSound.setEnabled(event.newValue !== 'false');
+    syncFocusSound();
+  }
+});
+window.addEventListener('pagehide', () => focusSound.stop());
+window.addEventListener('pageshow', () => syncFocusSound());
+renderFocusSoundControls();
 let focusTrendChart = null;
 let focusCategoryChart = null;
 let focusSneakChart = null;
 let editingFocusId = null;
 let focusActionPending = false;
+// Historical label/tag edits must not interrupt a running countdown's alarm.
+let focusTimerActionPending = false;
 let focusReturnElement = null;
 let focusAutoFloat = (() => {
   try {
@@ -3835,7 +3884,11 @@ function activeFocusDisplay(session, now = Date.now()) {
 }
 
 function renderFocusRoom() {
+  syncFocusSound();
   const room = document.getElementById('focusRoom');
+  // Reuse the small control so its listeners and preference survive re-renders.
+  const soundControls = document.getElementById('focusSoundControls');
+  soundControls.remove();
   room.innerHTML = '';
 
   if (!activeFocusSession) {
@@ -3899,6 +3952,7 @@ function renderFocusRoom() {
       </form>
     `;
     room.appendChild(wrapper);
+    wrapper.querySelector('.focus-timer-ring').after(soundControls);
 
     const labelInput = document.getElementById('focusStartLabel');
     const categoryInput = document.getElementById('focusStartCategory');
@@ -4013,6 +4067,7 @@ function renderFocusRoom() {
     </div>
   `;
   room.appendChild(wrapper);
+  wrapper.querySelector('.focus-timer-ring').after(soundControls);
   wrapper.querySelector('.focus-active-tag').textContent = `${category.icon} ${category.label}`;
   document.getElementById('activeFocusLabel').textContent = activeFocusSession.label?.trim() || 'An honest focus session';
   document.getElementById('activeFocusStarted').textContent = `Started ${new Date(activeFocusSession.startedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
@@ -4030,6 +4085,7 @@ function renderFocusRoom() {
 }
 
 function updateActiveFocusDisplay() {
+  syncFocusSound();
   if (!activeFocusSession) {
     updateFocusMiniTimer();
     updateFocusPictureInPicture();
@@ -4147,11 +4203,13 @@ async function startFocusSession(event) {
     updatedAt: now,
   });
   const shouldAutoFloat = focusAutoFloat && supportsFocusPip();
+  if (draft.mode === 'countdown' && focusSound.enabled()) void focusSound.unlock().then(syncFocusSound);
   const pipAttempt = shouldAutoFloat
     ? openFocusPictureInPicture({ session: previewSession, silent: true })
     : null;
   const button = document.getElementById('startFocusSession');
   focusActionPending = true;
+  focusTimerActionPending = true;
   button.disabled = true;
   button.textContent = 'Entering the room…';
   try {
@@ -4221,14 +4279,18 @@ async function startFocusSession(event) {
     }
   } finally {
     focusActionPending = false;
+    focusTimerActionPending = false;
     updateActiveFocusDisplay();
   }
 }
 
 async function runFocusAction(action, body) {
   if (!activeFocusSession || focusActionPending) return null;
+  if (action === 'resume' && focusSound.enabled()) void focusSound.unlock().then(syncFocusSound);
   const sessionId = activeFocusSession.id;
   focusActionPending = true;
+  focusTimerActionPending = true;
+  syncFocusSound();
   document.querySelectorAll('#focusRoom button, #focusMiniTimer button').forEach(button => { button.disabled = true; });
   try {
     let session;
@@ -4279,7 +4341,9 @@ async function runFocusAction(action, body) {
     return null;
   } finally {
     focusActionPending = false;
+    focusTimerActionPending = false;
     document.querySelectorAll('#focusRoom button, #focusMiniTimer button').forEach(button => { button.disabled = false; });
+    renderFocusSoundControls();
     updateActiveFocusDisplay();
   }
 }
@@ -6633,6 +6697,8 @@ resetDemoButton.addEventListener('click', () => {
 });
 
 function showLogin(message) {
+  focusSoundAllowed = false;
+  focusSound.stop();
   progressUI.close();
   laptopUI.close();
   if (message) {
@@ -6649,6 +6715,8 @@ function showLogin(message) {
 function hideLogin() {
   loginScreen.classList.remove('open');
   appRoot.style.display = '';
+  focusSoundAllowed = true;
+  syncFocusSound();
 }
 
 pinForm.addEventListener('submit', async e => {

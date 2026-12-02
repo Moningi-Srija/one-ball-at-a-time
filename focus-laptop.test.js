@@ -84,6 +84,7 @@ function setup({ saved = session(), save, importSession, statuses = {} } = {}) {
     focusElapsedSeconds: value => value.elapsedSeconds,
     focusSessionsInPeriod: () => context.focusSessions,
     renderFocusRoom() {}, renderFocusHistory() {}, renderFocusSneak() {},
+    focusSound: { enabled: () => false, unlock: async () => true }, syncFocusSound() {}, renderFocusSoundControls() {},
     closeFocusPictureInPicture() {}, updateActiveFocusDisplay() {}, updateFocusMiniTimer() {},
     showToast: text => calls.push({ type: 'toast', text }),
     showLogin: text => calls.push({ type: 'login', text }),

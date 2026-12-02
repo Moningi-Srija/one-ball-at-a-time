@@ -318,10 +318,16 @@ test('custom form retries freeze the original input until its save is confirmed'
   const dialog = view.body.querySelector('dialog');
   const form = dialog.querySelector('form');
   const minutes = form.querySelectorAll('input').find(node => node.type === 'number');
+  const date = form.querySelectorAll('input').find(node => node.type === 'date');
   minutes.value = '45';
   await form.dispatch('submit');
   await new Promise(setImmediate);
   assert.equal(minutes.disabled, true);
+  assert.equal(view.button('Today').disabled, true);
+  assert.equal(view.button('Yesterday').disabled, true);
+  const originalDate = date.value;
+  await view.button('Yesterday').dispatch('click');
+  assert.equal(date.value, originalDate, 'date shortcuts cannot mutate an uncertain save even if invoked directly');
   assert.equal(form.querySelector('[type="submit"]').textContent, 'Retry save');
   await form.dispatch('submit');
   await new Promise(setImmediate);
@@ -329,6 +335,82 @@ test('custom form retries freeze the original input until its save is confirmed'
   assert.equal(payloads[0], payloads[1]);
   assert.equal(view.mini.textContent, '45m / 12h');
   assert.equal(view.body.querySelector('dialog'), null);
+});
+
+test('Yesterday shortcut saves a past-day entry without adding those minutes to today', async () => {
+  const calls = [];
+  const view = setup({ request: async (url, options) => {
+    if (!options) return { entries: [] };
+    calls.push({ url, ...options });
+    return { entry: entry(options.body.id, options.body) };
+  } });
+  await view.ui.open();
+  await view.button('＋ Log time').click();
+  const form = view.body.querySelector('form');
+  const date = form.querySelectorAll('input').find(node => node.type === 'date');
+  await view.button('Yesterday').click();
+  assert.equal(date.value, '2026-11-29');
+  await view.button('Today').click();
+  assert.equal(date.value, '2026-11-30');
+  await view.button('Yesterday').click();
+  form.querySelectorAll('input').find(node => node.type === 'number').value = '90';
+  await form.dispatch('submit');
+  await new Promise(setImmediate);
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(calls[0].body.date, '2026-11-29');
+  assert.equal(calls[0].body.minutes, 90);
+  assert.equal(view.mini.textContent, '0m / 12h');
+  await view.ui.showPattern();
+  assert.match(view.text(view.pattern), /2026-11-29/);
+  assert.match(view.text(view.pattern), /1h 30m/);
+});
+
+test('quick day selection uses the local calendar across DST, month, and year boundaries', async () => {
+  const previousZone = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+  try {
+    const view = setup();
+    await view.ui.open();
+    await view.button('＋ Log time').click();
+    const date = view.body.querySelector('form').querySelectorAll('input').find(node => node.type === 'date');
+    for (const [instant, expectedToday, expectedYesterday] of [
+      ['2026-03-09T04:30:00.000Z', '2026-03-09', '2026-03-08'],
+      ['2026-11-02T04:30:00.000Z', '2026-11-01', '2026-10-31'],
+      ['2026-01-01T05:30:00.000Z', '2026-01-01', '2025-12-31'],
+      ['2024-03-01T05:30:00.000Z', '2024-03-01', '2024-02-29'],
+    ]) {
+      view.advance(instant);
+      await view.button('Yesterday').click();
+      assert.equal(date.value, expectedYesterday);
+      assert.equal(date.max, expectedToday);
+      await view.button('Today').click();
+      assert.equal(date.value, expectedToday);
+    }
+  } finally {
+    if (previousZone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousZone;
+  }
+});
+
+test('editing a laptop entry can use Yesterday without changing its identity or revision', async () => {
+  const original = entry();
+  let saved;
+  const view = setup({ request: async (url, options) => {
+    if (!options) return { entries: [original] };
+    saved = { url, ...options };
+    return { entry: { ...original, ...options.body, revision: 1 } };
+  } });
+  await view.ui.open();
+  await view.ui.showPattern();
+  await view.button('Edit').click();
+  await view.button('Yesterday').click();
+  await view.body.querySelector('form').dispatch('submit');
+  await new Promise(setImmediate);
+  assert.equal(saved.method, 'PATCH');
+  assert.equal(saved.url, `/api/laptop-time/${original.id}`);
+  assert.equal(saved.body.revision, 0);
+  assert.equal(saved.body.date, '2026-11-29');
+  assert.equal(view.mini.textContent, '0m / 12h');
 });
 
 test('Board keeps action controls while navigation opens a separate focused analysis view', async () => {
