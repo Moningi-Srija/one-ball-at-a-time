@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-14T09:57:06.927Z",
+  "generatedAt": "2026-12-04T13:23:58.830Z",
   "notes": [
     {
       "id": "DP037",
@@ -3504,6 +3504,35 @@
       "code": "#include <string>\n#include <vector>\nusing namespace std;\n\nclass Solution {\npublic:\n    long long numberOfWays(string s) {\n        int n = static_cast<int>(s.size());\n        vector<vector<vector<long long>>> dp(\n            n + 1, vector<vector<long long>>(\n                       4, vector<long long>(2, 0)));\n\n        // dp[i][len][last]: valid selections within the first i buildings.\n        // dp[0] is the empty prefix; all non-empty selection counts are zero.\n        for (int i = 0; i < n; ++i) {\n            int bit = s[i] - '0';\n            dp[i + 1] = dp[i];  // Skip this building; copy all old counts.\n\n            dp[i + 1][1][bit]++;  // Take it as a new single building.\n            for (int len = 2; len <= 3; ++len) {\n                // Take it after an opposite-type selection from the old row.\n                dp[i + 1][len][bit] += dp[i][len - 1][1 - bit];\n            }\n        }\n\n        return dp[n][3][0] + dp[n][3][1];\n    }\n};",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/number-of-ways-to-select-buildings/description/"
+    },
+    {
+      "id": "modpow-square-the-block",
+      "title": "Fast powers: square the block, not the answer",
+      "takeaway": "ans is what you already took. base is the block on offer: a, a², a⁴, a⁸. If the low bit is 1, take that block. Square base to build the next block, then divide the remaining exponent by 2.",
+      "details": "Why square? Two copies of a⁴ make a⁸. Squaring ans instead would count everything you already picked twice. For exponent 13 = 8 + 4 + 1, take a, skip a², take a⁴ and a⁸. Keep ans = 1 at the start: taking no blocks gives a⁰ = 1. For this helper the exponent and base are nonnegative; multiplication after reducing fits in long long for this fixed modulus. C++ std::pow on two ints returns double, not a modular integer.",
+      "tags": [
+        "math",
+        "bit-manipulation",
+        "cpp"
+      ],
+      "code": "long long modPow(long long base, int exp) {\n    constexpr long long MOD = 1'000'000'007;\n    long long ans = 1;\n    base %= MOD;\n    while (exp > 0) {\n        if (exp % 2 == 1) ans = ans * base % MOD;\n        base = base * base % MOD;\n        exp /= 2;\n    }\n    return ans;\n}",
+      "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "binary-lifting-two-half-jumps",
+      "title": "Binary lifting: make a long jump from two half jumps",
+      "takeaway": "Use this when each state has one fixed next state and queries ask where k steps land. up[b][v] is the destination from v after 2^b steps. To build it, take two jumps of size 2^(b−1), the second from where the first landed.",
+      "details": "v is the starting node for that lookup, not its answer. Row 0 stores one step because 2⁰ = 1. Planets Queries I: each planet has one outgoing teleporter, so cycles are fine. A tree parent works the same way. In a query, k % 2 reads the lowest remaining bit; integer k / 2 removes that bit. For 13 (1101 in binary) take jumps of 1, 4 and 8 in sequence, always from the current node. For k = 0, stay where you started. Size the table for the largest query k, not just the number of nodes.",
+      "tags": [
+        "graphs",
+        "trees",
+        "dynamic-programming",
+        "bit-manipulation"
+      ],
+      "code": "// Planets are 1..n. up[0][v] already holds v's teleporter.\n// LOG rows must cover the highest bit of every query.\nfor (int b = 1; b < LOG; ++b) {\n    for (int v = 1; v <= n; ++v) {\n        int halfway = up[b - 1][v];\n        up[b][v] = up[b - 1][halfway];\n    }\n}\n\n// x is the current planet. After the loop, x is the answer.\nfor (int b = 0; k > 0; ++b, k /= 2) {\n    if (k % 2 == 1) x = up[b][x];\n}",
+      "language": "cpp",
+      "sourceUrl": null
     }
   ]
 }
