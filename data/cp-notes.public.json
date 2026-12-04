@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-04T13:23:58.830Z",
+  "generatedAt": "2026-12-04T15:05:12.811Z",
   "notes": [
     {
       "id": "DP037",
@@ -3531,6 +3531,33 @@
         "bit-manipulation"
       ],
       "code": "// Planets are 1..n. up[0][v] already holds v's teleporter.\n// LOG rows must cover the highest bit of every query.\nfor (int b = 1; b < LOG; ++b) {\n    for (int v = 1; v <= n; ++v) {\n        int halfway = up[b - 1][v];\n        up[b][v] = up[b - 1][halfway];\n    }\n}\n\n// x is the current planet. After the loop, x is the answer.\nfor (int b = 0; k > 0; ++b, k /= 2) {\n    if (k % 2 == 1) x = up[b][x];\n}",
+      "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "cpp-pow-result-and-integer-casts",
+      "title": "C++ pow returns double; casting is not modular exponentiation",
+      "takeaway": "std::pow(int, int) returns double. The % operator needs integers. Use static_cast<int>(value) only when you want truncation and the result fits; for a large power modulo M, multiply using integers and take % M along the way.",
+      "details": "Even if both inputs to pow are ints, the left operand of pow(26, k) % MOD is a double. Casting drops the fraction toward zero. It cannot restore digits lost to floating-point rounding; converting a value whose truncated result is outside int's range is undefined behavior. For the K-distance strings problem, n ≤ 100,000, so one modular multiplication per position is enough. For a very large exponent use the fast-powers card.",
+      "tags": [
+        "cpp",
+        "math",
+        "debugging"
+      ],
+      "code": "// Cast syntax, not a general way to compute exact powers:\nint x = static_cast<int>(8.75);           // 8, not 9\nint y = static_cast<int>(std::pow(2, 3)); // small example: 8\n\n// For a nonnegative exponent k in this contest problem:\nlong long ans = 1;\nfor (int i = 0; i < k; ++i)\n    ans = ans * 26 % 1'000'000'007;",
+      "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "binary-search-floor-last-qualifying-index",
+      "title": "Binary-search floor: hi is the last index that qualifies",
+      "takeaway": "In a sorted array, search the inclusive interval [lo, hi]. On a[mid] ≤ x, try farther right; otherwise try left. When lo > hi, hi is the last index with a[hi] ≤ x, and lo is the first with a[lo] > x.",
+      "details": "mid is an index, not the average of two array values. For [2,5,9] and x = 6, mid = 1 checks 5 and moves lo to 2. Then mid = 2 checks 9 and moves hi to 1. The unknown interval is empty, so stop. Return index 1 (value 5). hi = −1 means no floor; lo = n means there is nothing greater. With duplicates this finds the rightmost equal value. To find the strict predecessor instead, change ≤ to <. The standard-library equivalent for the floor index is (upper_bound(a.begin(), a.end(), x) - a.begin()) - 1; check before indexing.",
+      "tags": [
+        "binary-search",
+        "cpp"
+      ],
+      "code": "int floorIndex(const std::vector<int>& a, int x) {\n    int lo = 0, hi = static_cast<int>(a.size()) - 1;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (a[mid] <= x) lo = mid + 1;\n        else hi = mid - 1;\n    }\n    return hi;  // -1 if no element is <= x\n}",
       "language": "cpp",
       "sourceUrl": null
     }
