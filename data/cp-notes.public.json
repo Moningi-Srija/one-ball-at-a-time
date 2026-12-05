@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-05T12:26:04.443Z",
+  "generatedAt": "2026-12-05T12:42:25.826Z",
   "notes": [
     {
       "id": "DP037",
@@ -3586,6 +3586,20 @@
       ],
       "code": "for (int len = 2; len <= n; ++len) {\n    for (int i = 0; i + len <= n; ++i) {\n        int j = i + len - 1;  // included\n        // Compute dp[i][j] using shorter intervals.\n    }\n}",
       "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "take-skip-count-parity",
+      "title": "Take/skip DP: do 2 picks and 4 picks need different states?",
+      "takeaway": "At the same index, can 2 picks and 4 picks make the same remaining choices, with the same future cost? If only even or odd matters, keep two states instead of a state for every count. Skip keeps the count’s parity; take flips it.",
+      "details": "It’s the number of picks that is even or odd, not the sum of their values. Taking 8 still changes an even count to an odd count. In Minimum Cost to Delete Array, both ends are already paid for; the interior needs an even number of picks. Start with even cost 0 and odd unreachable. For each value x, the new even cost is the cheaper of skipping from even or taking x from odd; the new odd cost does the reverse. Read both from the old states so you cannot take x twice. Return the even cost plus the two ends.\n\nWhat goes in each state depends on the question: for minimum cost, keep the cheaper cost; for counting ways, add the ways reaching that parity. If only even is requested, read just the even state. If the rule says exactly 4 picks, do not merge 2 and 4: with nothing left to pick, only one qualifies.",
+      "tags": [
+        "dynamic-programming",
+        "state-design",
+        "space-optimization"
+      ],
+      "code": null,
+      "language": null,
       "sourceUrl": null
     }
   ]
