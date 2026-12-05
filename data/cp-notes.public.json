@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-05T12:42:25.826Z",
+  "generatedAt": "2026-12-05T18:48:15.222Z",
   "notes": [
     {
       "id": "DP037",
@@ -3597,6 +3597,19 @@
         "dynamic-programming",
         "state-design",
         "space-optimization"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": null
+    },
+    {
+      "id": "billboards-two-choices-three-states",
+      "title": "Two billboard types, three DP states",
+      "takeaway": "Two choices at a city don’t mean two DP states. Ask: could the same next move be legal after one history but illegal after another? If yes, keep those histories separate.",
+      "details": "In Maximum Billboard Revenue, let i be the last city where you built a billboard. Track three cases: (0) normal at i, no digital used; (1) digital at i; (2) normal at i, digital used earlier.\n\nWhy split the two normal cases? A later digital is still available after (0), but not after (2). Why split the two cases where digital was used? The next normal must be at least 2 × gap away after (1), but only gap away after (2): the earlier digital was already far enough from i.",
+      "tags": [
+        "dynamic-programming",
+        "state-design"
       ],
       "code": null,
       "language": null,
