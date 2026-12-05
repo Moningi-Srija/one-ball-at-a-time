@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-05T11:36:44.575Z",
+  "generatedAt": "2026-12-05T12:26:04.443Z",
   "notes": [
     {
       "id": "DP037",
@@ -3573,6 +3573,20 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://codeforces.com/problemset/problem/1/A"
+    },
+    {
+      "id": "interval-loops-starts-by-length",
+      "title": "Interval loops: where can this length start?",
+      "takeaway": "For an inclusive interval [i,j] of length len, j = i + len - 1. Its last index must be less than n, so the loop condition is i + len <= n. Equality includes the interval that ends at n - 1.",
+      "details": "For n = 5 and len = 3, the intervals are [0,2], [1,3], [2,4]. Starting at 3 would give [3,5], outside the array. A quick test: len = n must give exactly one interval.\n\nIf you use [i,end) instead, end = i + len can equal n because end is not included. The start loop stays the same; which endpoint you can index changes.\n\nChoose split bounds by writing down what must remain. For two nonempty pieces [i,k] and [k+1,j], use i <= k < j. If each piece needs at least two elements, use i + 1 <= k <= j - 2. When the DP reads shorter intervals, fill lengths from small to large and handle its smallest legal cases explicitly.",
+      "tags": [
+        "dynamic-programming",
+        "cpp",
+        "debugging"
+      ],
+      "code": "for (int len = 2; len <= n; ++len) {\n    for (int i = 0; i + len <= n; ++i) {\n        int j = i + len - 1;  // included\n        // Compute dp[i][j] using shorter intervals.\n    }\n}",
+      "language": "cpp",
+      "sourceUrl": null
     }
   ]
 }
