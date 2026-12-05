@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-04T15:05:12.811Z",
+  "generatedAt": "2026-12-05T11:36:44.575Z",
   "notes": [
     {
       "id": "DP037",
@@ -3560,6 +3560,19 @@
       "code": "int floorIndex(const std::vector<int>& a, int x) {\n    int lo = 0, hi = static_cast<int>(a.size()) - 1;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (a[mid] <= x) lo = mid + 1;\n        else hi = mid - 1;\n    }\n    return hi;  // -1 if no element is <= x\n}",
       "language": "cpp",
       "sourceUrl": null
+    },
+    {
+      "id": "cpp-llong-max-output",
+      "title": "LLONG_MAX in the output? Check where best never changed",
+      "takeaway": "LLONG_MAX is valid C++. If it shows up as the answer, check whether best ever changed. A LeetCode driver can reject it while encoding the result; a typical Codeforces problem prints the digits and gives Wrong Answer if they’re not the expected answer.",
+      "details": "Use LLONG_MAX from <climits> as a starting value for comparisons. In the reported error, 9223372036854775807 reached an output driver that accepts only integers from −(2^53 − 1) to 2^53 − 1. That is the driver’s limit, not the range of C++ long long. On Codeforces, cout writes the number as text. For example, Theatre Square can legitimately require 10^18 as output.\n\nDebugging example: if a run scan updates best only when the value changes, [7,7,7] never updates it. If the correct cost is 0, processing the final run fixes the answer; switching the placeholder to 1e15 only hides the error.",
+      "tags": [
+        "cpp",
+        "debugging"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://codeforces.com/problemset/problem/1/A"
     }
   ]
 }
