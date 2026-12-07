@@ -1637,6 +1637,14 @@ function closeReminderModal() {
 document.getElementById('openBoardNotes').addEventListener('click', () => {
   document.querySelector('.tab-btn[data-tab="notes"]').click();
 });
+document.getElementById('boardCpRead').addEventListener('click', async () => {
+  const id = document.getElementById('boardCpNote').dataset.noteId;
+  if (!id) return;
+  document.querySelector('.tab-btn[data-tab="cp-notebook"]').click();
+  const opened = await window.CPNotebook?.readIdea(id);
+  if (!opened) showToast('That idea is no longer in the current collection. Choose another from the notebook.');
+});
+
 document.getElementById('addReminder').addEventListener('click', () => openReminderModal());
 document.getElementById('shuffleReminder').addEventListener('click', () => {
   const current = reminders.notes.find(note => note.id === reminderFeaturedId)
@@ -2411,6 +2419,7 @@ for (const slot of ['body', 'career']) {
 
 function renderBoard(refreshReminder = false) {
   renderBoardReminder(refreshReminder);
+  window.CPNotebook?.showBoard(refreshReminder);
   renderSlotControls();
   const board = document.getElementById('board');
   board.innerHTML = '';

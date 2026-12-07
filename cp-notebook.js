@@ -63,16 +63,19 @@
 
   function mount(doc, fetchData) {
     const byId = id => doc.getElementById(id);
-    if (!byId('tab-cp-notebook')) return { open() {} };
+    if (!byId('tab-cp-notebook')) return { open() {}, showBoard() {}, async readIdea() { return false; } };
     const search = byId('cpSearch');
     const topic = byId('cpTopic');
     const grid = byId('cpGrid');
     let notes = [];
     let visible = PAGE_SIZE;
     let loaded = false;
-    let loading = false;
+    let loadPromise = null;
+    let loadAttempted = false;
     let featuredId = null;
     let featuredExpanded = false;
+    let boardRequested = false;
+    let boardId = null;
 
     function element(tag, className, text) {
       const el = doc.createElement(tag);
@@ -138,6 +141,54 @@
       byId('cpReadFeatured').hidden = !hasExplanation;
       if (!hasExplanation) featuredExpanded = false;
       updateFeaturedDisclosure();
+    }
+
+    function renderBoard(rotate = false) {
+      const board = byId('boardCpNote');
+      if (!board || !boardRequested) return;
+      // The home reminder is independent of the notebook's search/topic filters.
+      const current = notes.find(note => note.id === boardId);
+      const note = !rotate && current ? current : chooseNext(notes, boardId);
+      boardId = note?.id || null;
+      board.hidden = !note;
+      if (note) board.dataset.noteId = note.id;
+      else delete board.dataset.noteId;
+      byId('boardCpTitle').textContent = note?.title || '';
+      byId('boardCpText').textContent = note?.takeaway || '';
+      byId('boardCpMeta').textContent = note
+        ? `${note.id} · ${note.tags.map(topicLabel).join(' / ') || 'Notebook idea'}` : '';
+      byId('boardCpReview').hidden = !note?.tags.includes('needs-review');
+      byId('boardCpNext').disabled = notes.length < 2;
+      byId('boardCpRead').disabled = !note;
+    }
+
+    function showBoard(rotate = false) {
+      if (!byId('boardCpNote')) return Promise.resolve();
+      boardRequested = true;
+      if (loaded) {
+        renderBoard(rotate);
+        return Promise.resolve();
+      }
+      // Board timers rerender frequently. Load once, sharing any existing request;
+      // only an explicit visit retries an initial failure.
+      if (loadPromise || !loadAttempted || rotate) return load();
+      return Promise.resolve();
+    }
+
+    async function readIdea(id) {
+      if (loadPromise || !loaded) await load();
+      if (!notes.some(note => note.id === id)) return false;
+      search.value = '';
+      topic.value = 'all';
+      visible = PAGE_SIZE;
+      featuredId = id;
+      featuredExpanded = true;
+      render();
+      const title = byId('cpFeaturedTitle');
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+      byId('cpFeatured').scrollIntoView({ block: 'start' });
+      return true;
     }
 
     function card(note) {
@@ -212,9 +263,14 @@
       topic.value = counts.has(selected) ? selected : 'all';
     }
 
-    async function load() {
-      if (loading) return;
-      loading = true;
+    function load() {
+      if (loadPromise) return loadPromise;
+      loadAttempted = true;
+      loadPromise = loadCollection().finally(() => { loadPromise = null; });
+      return loadPromise;
+    }
+
+    async function loadCollection() {
       byId('cpRefresh').disabled = true;
       byId('cpRefresh').textContent = 'Checking collection…';
       grid.setAttribute('aria-busy', 'true');
@@ -231,6 +287,7 @@
         updateTopics();
         byId('cpImportStatus').textContent = `Imported ${new Date(payload.generatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · Read-only collection`;
         render();
+        renderBoard();
       } catch {
         byId('cpError').textContent = loaded
           ? 'Could not refresh. You’re still seeing the last collection loaded in this tab. Try again when you’re connected.'
@@ -239,7 +296,6 @@
         if (!loaded) byId('cpResults').textContent = 'Notebook unavailable';
       } finally {
         clearTimeout(timeout);
-        loading = false;
         byId('cpRefresh').disabled = false;
         byId('cpRefresh').textContent = 'Refresh collection ↻';
         grid.setAttribute('aria-busy', 'false');
@@ -268,7 +324,8 @@
       updateFeaturedDisclosure();
     });
     byId('cpRefresh').addEventListener('click', load);
-    return { open: load };
+    byId('boardCpNext')?.addEventListener('click', () => showBoard(true));
+    return { open: load, showBoard, readIdea };
   }
 
   return { topicLabel, filterNotes, chooseNext, safeSource, validatePayload, mount };

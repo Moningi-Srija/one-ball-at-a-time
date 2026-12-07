@@ -3147,6 +3147,13 @@ body.chart-expanded-open { overflow: hidden; }
 .reminder-featured[data-color="lilac"] { --journal-paper: #eee0ff; --journal-ribbon: #9261bd; --journal-edge: #b493d6; }
 .reminder-featured > div { display: grid; gap: 7px; }
 .board-reminder { margin-top: 10px; }
+.board-cp-title { margin: 0; color: #44304f; font: 700 22px/1.35 var(--serif); overflow-wrap: anywhere; }
+.board-cp-text { margin: 0; color: #382c3d; font: 400 16px/1.65 var(--sans); white-space: pre-wrap; overflow-wrap: anywhere; }
+.board-cp-meta { margin: 2px 0 0; color: #714c88; font: 500 11px/1.6 var(--sans); overflow-wrap: anywhere; }
+.board-cp-actions { align-self: center; }
+.board-cp-actions .btn { white-space: nowrap; color: #714c88; background: #fffafd; border-color: #b493d6; }
+.board-cp-actions .btn:hover { background: #f8edff; }
+.board-cp-note .cp-review-notice { margin: 3px 0 0; }
 .journal-entry-number { margin: 4px 0 0; color: #744454; font-family: var(--serif); font-size: 12px; font-style: italic; }
 .journal-colophon { margin: 27px 0 0; color: #87435f; text-align: center; font-family: var(--serif); font-size: 14px; font-style: italic; }
 .reminders-wall > summary { width: fit-content; margin: 0 0 22px; color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer; }
@@ -3272,6 +3279,7 @@ body.chart-expanded-open { overflow: hidden; }
   .journal-cover::after { left: 20px; }
   .reminder-featured { grid-template-columns: 1fr; gap: 9px; padding: 27px 20px 20px 39px; }
   .reminder-shuffle { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 4px; }
+  .board-cp-actions { grid-column: 1; grid-template-columns: repeat(2, auto); justify-content: start; margin-top: 6px; }
   .reminders-grid { grid-template-columns: minmax(0, 1fr); }
   .reminder-note { min-height: 180px; }
   .reminder-note-actions button { min-height: 42px; padding-inline: 13px; font-size: 11px; }

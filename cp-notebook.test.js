@@ -67,7 +67,7 @@ test('rendering uses text nodes, not executable HTML or markdown', () => {
   assert.equal(validatePayload(payload([note('code', { code, language: 'cpp' })])).notes[0].code, code);
 });
 
-test('CP tab is separate and deep-linkable, and its feed bypasses service-worker caching', () => {
+test('CP tab stays deep-linkable while Home adds a separate rotating preview using the uncached feed', () => {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   const sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
@@ -76,5 +76,11 @@ test('CP tab is separate and deep-linkable, and its feed bypasses service-worker
   assert.match(app, /btn\.dataset\.tab === 'cp-notebook'/);
   assert.match(sw, /url\.pathname === '\/cp-notes\.json'/);
   const board = html.split('id="tab-board"')[1].split('<!-- NOTES TO SELF -->')[0];
-  assert.doesNotMatch(board, /cpFeatured|CP Notebook/);
+  assert.match(board, /id="boardCpNote"/);
+  assert.match(board, /CP Notebook/);
+  assert.match(board, /id="boardCpNext"/);
+  assert.match(board, /id="boardCpRead"/);
+  assert.doesNotMatch(board, /id="cpFeatured"|id="cpGrid"/, 'the full notebook remains in its own tab');
+  assert.match(app, /CPNotebook\??\.showBoard\(refreshReminder\)/);
+  assert.match(app, /CPNotebook\??\.readIdea\(/);
 });

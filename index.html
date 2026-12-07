@@ -100,6 +100,20 @@
       <button class="btn ghost small reminder-shuffle" id="openBoardNotes" type="button">Open Phil’s-osophy ↗</button>
     </section>
 
+    <section class="reminder-featured board-cp-note" id="boardCpNote" data-color="lilac" aria-labelledby="boardCpHeading" hidden>
+      <div>
+        <h2 class="reminder-kicker" id="boardCpHeading">CP Notebook · A pattern to remember</h2>
+        <h3 class="board-cp-title" id="boardCpTitle"></h3>
+        <p class="board-cp-text" id="boardCpText"></p>
+        <p class="board-cp-meta" id="boardCpMeta"></p>
+        <p class="cp-review-notice" id="boardCpReview" hidden>Needs review — read the caveats before relying on this idea.</p>
+      </div>
+      <div class="board-cp-actions">
+        <button class="btn ghost small" id="boardCpNext" type="button">Next idea ↻</button>
+        <button class="btn ghost small" id="boardCpRead" type="button">Read this idea ↗</button>
+      </div>
+    </section>
+
     <section class="frog-section" aria-labelledby="frogTitle">
       <div class="section-head">
         <h2 id="frogTitle">Eat the Frog</h2>
@@ -175,7 +189,7 @@
     <section class="cp-featured" id="cpFeatured" aria-labelledby="cpFeaturedTitle" hidden>
       <div aria-live="polite" aria-atomic="true">
         <p class="cp-featured-kicker">One idea. Room to understand it.</p>
-        <h3 id="cpFeaturedTitle"></h3>
+        <h3 id="cpFeaturedTitle" tabindex="-1"></h3>
         <p class="cp-featured-takeaway" id="cpFeaturedText"></p>
         <p class="cp-featured-meta" id="cpFeaturedMeta"></p>
         <p class="cp-review-notice" id="cpFeaturedReview" hidden>Needs review — read this idea’s caveats before relying on it.</p>

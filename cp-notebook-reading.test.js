@@ -6,6 +6,7 @@ const { mount } = require('./cp-notebook');
 
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const notebookMarkup = html.slice(html.indexOf('<section id="tab-cp-notebook"'), html.indexOf('<!-- GOAL CALENDAR -->'));
+const boardMarkup = html.slice(html.indexOf('<section id="tab-board"'), html.indexOf('<!-- NOTES TO SELF -->'));
 const note = (id = 'idea-1', changes = {}) => ({
   id, title: `Pattern ${id}`, takeaway: 'Check what the state means.',
   details: `The complete explanation for ${id}.`, tags: ['dynamic-programming', 'cpp'],
@@ -106,7 +107,7 @@ function documentFixture() {
   };
   doc.root = doc.createElement('main');
   // Obtain the real IDs and initial accessibility/visibility attributes from the page.
-  for (const [, tag, attributes] of notebookMarkup.matchAll(/<([a-z][a-z0-9]*)\b([^>]*\bid="[^"]+"[^>]*)>/g)) {
+  for (const [, tag, attributes] of `${notebookMarkup}${boardMarkup}`.matchAll(/<([a-z][a-z0-9]*)\b([^>]*\bid="[^"]+"[^>]*)>/g)) {
     const el = doc.createElement(tag);
     for (const [, key, value] of attributes.matchAll(/([\w-]+)="([^"]*)"/g)) el.setAttribute(key, value);
     if (/\bhidden(?:\s|$)/.test(attributes)) el.hidden = true;
@@ -117,25 +118,34 @@ function documentFixture() {
     const el = doc.getElementById(id);
     if (el) featured.append(el);
   }
+  const board = doc.getElementById('boardCpNote');
+  if (board) {
+    for (const id of ['boardCpTitle', 'boardCpText', 'boardCpMeta', 'boardCpReview', 'boardCpNext', 'boardCpRead']) {
+      const el = doc.getElementById(id);
+      if (el) board.append(el);
+    }
+  }
   doc.getElementById('cpTopic').value = 'all';
   return doc;
 }
 
-async function setup(notes) {
+async function setup(notes, { autoOpen = true, beforeResponse } = {}) {
   const doc = documentFixture();
   let nextPayload = payload(notes);
   let nextError = null;
   const requests = [];
   const api = mount(doc, async (url, options) => {
     requests.push({ url, options });
+    if (beforeResponse) await beforeResponse();
     if (nextError) throw nextError;
     return { ok: true, json: async () => nextPayload };
   });
-  await api.open();
+  if (autoOpen) await api.open();
   return {
-    doc, requests, get: id => doc.getElementById(id),
+    doc, api, requests, get: id => doc.getElementById(id),
     updateNotes(updated) { nextPayload = payload(updated); },
     failRefresh() { nextError = new Error('Offline'); },
+    recoverRefresh() { nextError = null; },
   };
 }
 
@@ -316,4 +326,158 @@ test('a failed refresh retains the currently open featured explanation', async (
   assert.equal(get('cpFeaturedBody').hidden, false);
   assert.equal(get('cpFeaturedBody').textContent, before);
   assert.equal(get('cpReadFeatured').getAttribute('aria-expanded'), 'true');
+});
+
+test('Home rotation keeps its idea during routine renders and ignores notebook filters', async () => {
+  const { api, get, requests } = await setup([note('alpha'), note('beta')]);
+  await api.showBoard();
+  const first = get('boardCpNote').dataset.noteId;
+  assert.equal(get('boardCpNote').hidden, false);
+  assert.equal(get('boardCpNext').disabled, false);
+  get('cpSearch').value = 'no matching ideas';
+  await get('cpSearch').fire('input');
+  get('cpTopic').value = 'graphs';
+  await get('cpTopic').fire('change');
+  assert.equal(get('cpFeatured').hidden, true);
+  for (let i = 0; i < 5; i++) await api.showBoard();
+  assert.equal(get('boardCpNote').dataset.noteId, first);
+  assert.equal(requests.length, 1, 'routine Board timer renders must not refetch the collection');
+
+  await api.showBoard(true);
+  const second = get('boardCpNote').dataset.noteId;
+  assert.notEqual(second, first, 'a new Home visit avoids the immediately previous idea');
+  await get('boardCpNext').fire('click');
+  assert.equal(get('boardCpNote').dataset.noteId, first, 'Next idea rotates through the full collection');
+  assert.equal(get('cpSearch').value, 'no matching ideas', 'rotation must not change notebook filters');
+  assert.equal(get('cpTopic').value, 'graphs');
+});
+
+test('Home hides an empty collection and disables rotation for a single idea', async () => {
+  const empty = await setup([]);
+  await empty.api.showBoard();
+  assert.equal(empty.get('boardCpNote').hidden, true);
+  const single = await setup([note()]);
+  await single.api.showBoard();
+  assert.equal(single.get('boardCpNote').hidden, false);
+  assert.equal(single.get('boardCpNext').disabled, true);
+  await single.api.showBoard(true);
+  assert.equal(single.get('boardCpNote').dataset.noteId, 'idea-1');
+});
+
+test('Home displays literal imported text and retains the technical-review warning', async () => {
+  const review = note('review', {
+    title: '<img src=x onerror=alert(1)>',
+    takeaway: 'Keep a < b literal.\nDo not turn this into <script>code</script>.',
+    tags: ['cpp', 'needs-review'],
+    details: 'REVIEW NEEDED: Verify the boundary before relying on this idea.',
+  });
+  const { api, get, updateNotes } = await setup([review]);
+  await api.showBoard();
+  assert.equal(get('boardCpTitle').textContent, review.title);
+  assert.equal(get('boardCpText').textContent, review.takeaway);
+  assert.equal(get('boardCpTitle').children.length, 0);
+  assert.equal(get('boardCpText').children.length, 0);
+  assert.equal(get('boardCpNote').querySelector('script'), null);
+  assert.equal(get('boardCpReview').hidden, false);
+  assert.match(get('boardCpMeta').textContent, /C\+\+/);
+  updateNotes([note('review')]);
+  await get('cpRefresh').fire('click');
+  assert.equal(get('boardCpReview').hidden, true);
+});
+
+test('refresh updates the same Home idea by ID and replaces removed ideas without stale text', async () => {
+  const { api, get, updateNotes } = await setup([note('alpha'), note('beta')]);
+  await api.showBoard();
+  const id = get('boardCpNote').dataset.noteId;
+  const otherId = id === 'alpha' ? 'beta' : 'alpha';
+  updateNotes([note(id, { title: 'New wording, same idea', takeaway: 'An updated reminder.' }), note(otherId)]);
+  await get('cpRefresh').fire('click');
+  assert.equal(get('boardCpNote').dataset.noteId, id);
+  assert.equal(get('boardCpTitle').textContent, 'New wording, same idea');
+  assert.equal(get('boardCpText').textContent, 'An updated reminder.');
+  updateNotes([note(otherId)]);
+  await get('cpRefresh').fire('click');
+  assert.equal(get('boardCpNote').dataset.noteId, otherId);
+  assert.equal(get('boardCpText').textContent, note(otherId).takeaway);
+  assert.equal(get('boardCpNext').disabled, true);
+  updateNotes([]);
+  await get('cpRefresh').fire('click');
+  assert.equal(get('boardCpNote').hidden, true);
+  assert.equal(get('boardCpText').textContent, '');
+});
+
+test('Home and notebook opening share one in-flight collection request', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const { api, requests, get } = await setup([note('alpha'), note('beta')], { autoOpen: false, beforeResponse: () => gate });
+  const home = api.showBoard(true);
+  const notebook = api.open();
+  const rerender = api.showBoard();
+  await Promise.resolve();
+  assert.equal(requests.length, 1);
+  release();
+  await Promise.all([home, notebook, rerender]);
+  assert.equal(get('boardCpNote').hidden, false);
+  assert.equal(get('cpFeatured').hidden, false);
+  assert.equal(requests.length, 1);
+});
+
+test('failed Home loads do not retry on routine renders but an explicit visit can retry', async () => {
+  const { api, get, requests, failRefresh, recoverRefresh } = await setup([note()], { autoOpen: false });
+  failRefresh();
+  await api.showBoard();
+  assert.equal(get('boardCpNote').hidden, true);
+  for (let i = 0; i < 5; i++) await api.showBoard();
+  assert.equal(requests.length, 1);
+  await api.showBoard(true);
+  assert.equal(requests.length, 2);
+  recoverRefresh();
+  await api.showBoard(true);
+  assert.equal(requests.length, 3);
+  assert.equal(get('boardCpNote').hidden, false);
+});
+
+test('Read this idea selects its exact stable ID beyond the first page and clears conflicting filters', async () => {
+  const notes = Array.from({ length: 20 }, (_, index) => note(`idea-${index + 1}`));
+  const wanted = note('idea-20', { details: 'The full twentieth explanation.', code: 'if (a < b) {\n  return a;\n}', language: 'cpp' });
+  notes[19] = wanted;
+  const { api, get, doc } = await setup(notes);
+  get('cpSearch').value = 'idea-1';
+  await get('cpSearch').fire('input');
+  get('cpTopic').value = 'graphs';
+  await get('cpTopic').fire('change');
+  assert.equal(await api.readIdea(wanted.id), true);
+  assert.equal(get('cpSearch').value, '');
+  assert.equal(get('cpTopic').value, 'all');
+  assert.equal(get('cpFeatured').dataset.noteId, wanted.id);
+  assert.equal(get('cpFeaturedBody').hidden, false);
+  assert.equal(get('cpReadFeatured').getAttribute('aria-expanded'), 'true');
+  assert.ok(get('cpFeaturedBody').textContent.includes(wanted.details));
+  assert.equal(get('cpFeaturedBody').querySelector('code').textContent, wanted.code);
+  assert.equal(doc.activeElement.id, 'cpFeaturedTitle');
+  assert.ok(doc.scrolls.includes('cpFeatured'));
+  const before = get('cpFeatured').dataset.noteId;
+  assert.equal(await api.readIdea('removed-idea'), false);
+  assert.equal(get('cpFeatured').dataset.noteId, before, 'a missing ID must not open an unrelated replacement');
+});
+
+test('Read this idea waits for an ongoing refresh and rejects an idea removed by that refresh', async () => {
+  let release;
+  let gate = Promise.resolve();
+  const { api, get, requests, updateNotes } = await setup([note('old')], { beforeResponse: () => gate });
+  await api.showBoard();
+  gate = new Promise(resolve => { release = resolve; });
+  updateNotes([note('new')]);
+  const refresh = api.open();
+  const reading = api.readIdea('old');
+  let resolved = false;
+  reading.then(() => { resolved = true; });
+  await Promise.resolve();
+  assert.equal(resolved, false);
+  assert.equal(requests.length, 2, 'reading must reuse the current request');
+  release();
+  await refresh;
+  assert.equal(await reading, false);
+  assert.equal(get('boardCpNote').dataset.noteId, 'new');
+  assert.equal(get('cpFeaturedBody').hidden, true);
 });
