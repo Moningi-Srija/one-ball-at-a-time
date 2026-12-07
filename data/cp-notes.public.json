@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-07T15:57:07.654Z",
+  "generatedAt": "2026-12-07T17:29:16.962Z",
   "notes": [
     {
       "id": "DP037",
@@ -3640,6 +3640,18 @@
         "segment-tree"
       ],
       "code": "using ll = long long;\nstruct Node {\n    ll sum, wsum;\n    Node(ll a = 0, ll b = 0) : sum(a), wsum(b) {}\n};",
+      "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "cpp-using-vs-typedef",
+      "title": "C++: using ll and typedef mean the same thing",
+      "takeaway": "Both using ll = long long; and typedef long long ll; give long long the nickname ll. Pick either one. With using, read it left to right: name = existing type.",
+      "details": "After either declaration, ll total = 0; means exactly the same thing as long long total = 0;. The alias does not create a new type.",
+      "tags": [
+        "cpp"
+      ],
+      "code": "using ll = long long;  // or: typedef long long ll;\nll total = 0;",
       "language": "cpp",
       "sourceUrl": null
     }
