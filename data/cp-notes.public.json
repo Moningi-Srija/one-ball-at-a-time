@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-07T12:04:49.484Z",
+  "generatedAt": "2026-12-07T15:57:07.654Z",
   "notes": [
     {
       "id": "DP037",
@@ -3626,6 +3626,20 @@
         "cpp"
       ],
       "code": "tree[v] = merge(tree[2*v], tree[2*v + 1]);",
+      "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "cpp-resize-node-default-constructor",
+      "title": "Why resize(4*n) fails with a two-argument Node constructor",
+      "takeaway": "When seg_tree.resize(4*n) grows a vector<Node>, it creates each new node without passing arguments. If your only constructor is Node(ll, ll), that won’t compile. Give both parameters defaults so Node() works too.",
+      "details": "Here zero is the right default for both sum and wsum. If you want to keep both constructor arguments required, supply the fill value instead: seg_tree.resize(4*n, Node{0, 0}). Don’t swap resize for reserve: reserve makes room but doesn’t create elements you can index.",
+      "tags": [
+        "cpp",
+        "debugging",
+        "segment-tree"
+      ],
+      "code": "using ll = long long;\nstruct Node {\n    ll sum, wsum;\n    Node(ll a = 0, ll b = 0) : sum(a), wsum(b) {}\n};",
       "language": "cpp",
       "sourceUrl": null
     }
