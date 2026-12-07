@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-05T18:48:15.222Z",
+  "generatedAt": "2026-12-07T12:04:49.484Z",
   "notes": [
     {
       "id": "DP037",
@@ -3613,6 +3613,20 @@
       ],
       "code": null,
       "language": null,
+      "sourceUrl": null
+    },
+    {
+      "id": "segment-tree-child-indices",
+      "title": "Why an array-backed segment tree needs no child pointers",
+      "takeaway": "With the root at index 1, an internal node at index v has children at 2*v and 2*v+1. The array index tells you where to go; the Node stores what you need to know about that segment.",
+      "details": "For example, tree[3] reads its children from tree[6] and tree[7]. For weighted range sums, each Node stores len, sum, and weighted. Passing the children to merge as const Node& lets it read the existing summaries without copying them. It returns a new summary to store at the parent; it does not need to save links to the children.",
+      "tags": [
+        "segment-tree",
+        "pointers",
+        "cpp"
+      ],
+      "code": "tree[v] = merge(tree[2*v], tree[2*v + 1]);",
+      "language": "cpp",
       "sourceUrl": null
     }
   ]
