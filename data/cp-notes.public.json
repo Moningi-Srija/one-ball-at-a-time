@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-07T17:29:16.962Z",
+  "generatedAt": "2026-12-08T12:07:53.412Z",
   "notes": [
     {
       "id": "DP037",
@@ -3654,6 +3654,20 @@
       "code": "using ll = long long;  // or: typedef long long ll;\nll total = 0;",
       "language": "cpp",
       "sourceUrl": null
+    },
+    {
+      "id": "dp-inf-clamp-optional",
+      "title": "Hamster DP: do I need min(B, INF)?",
+      "takeaway": "In the hamster DP, bucket = B works. No valid answer exceeds n buckets, so with INF = n + 1, both INF and INF + 1 mean “impossible.” Use ans >= INF to check for that whole range.",
+      "details": "For HH., the two hamsters cannot both be fed. By the time we reach the dot, every previous state is INF. Trying a bucket gives B = 1 + INF. The clamp min(B, INF) just changes that number back to INF; it does not choose a better placement.\n\nWhy it is safe to skip the clamp here: later transitions copy a cost or add one, so an impossible value never falls below INF, and the sums fit in int for the stated constraints. With negative costs, guard unreachable states before adding; if using INT_MAX as INF, even INT_MAX + 1 overflows before min can help.",
+      "tags": [
+        "dynamic-programming",
+        "state-design",
+        "cpp"
+      ],
+      "code": "bucket = B;  // no clamp needed here\n// After processing the whole string:\nint ans = min(clear, bucket);\nreturn ans >= INF ? -1 : ans;",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/minimum-number-of-food-buckets-to-feed-the-hamsters/description/"
     }
   ]
 }
