@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-08T16:52:05.154Z",
+  "generatedAt": "2026-12-09T06:47:46.187Z",
   "notes": [
     {
       "id": "DP037",
@@ -3681,6 +3681,19 @@
       "code": "sort(projects.begin(), projects.end(), [](const Project& a, const Project& b) {\n    return a.start < b.start;\n});\nvector<int> starts;\nfor (const auto& p : projects) starts.push_back(p.start);\nint j = upper_bound(starts.begin(), starts.end(), projects[i].end) - starts.begin();\n// If j == projects.size(), there is no next project.",
       "language": "cpp",
       "sourceUrl": null
+    },
+    {
+      "id": "vector-swap-round-buffers",
+      "title": "Swap two vectors after each round instead of copying",
+      "takeaway": "After you finish writing the next round into updated, nums = updated copies all n elements. nums.swap(updated) swaps the two vectors’ buffers in O(1) instead. Now nums holds the new round, and updated holds the old one.",
+      "details": "Return nums after the last swap. You don’t need to clear updated between rounds if you overwrite every entry. If a value should stay unchanged, still write updated[i] = nums[i]; skipping the write can leave an older value there. Swapping saves the copy, but computing all n new values still takes O(n) per round.",
+      "tags": [
+        "cpp",
+        "complexity"
+      ],
+      "code": "vector<int> updated(nums.size());\nfor (int turn = 0; turn < k; ++turn) {\n    for (int i = 0; i < (int)nums.size(); ++i)\n        updated[i] = nextValue(nums, i);  // read only from nums\n    nums.swap(updated);\n}\nreturn nums;",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/k-step-array-simulation/"
     }
   ]
 }
