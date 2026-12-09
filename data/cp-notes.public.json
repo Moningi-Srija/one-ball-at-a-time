@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-08T12:07:53.412Z",
+  "generatedAt": "2026-12-08T16:52:05.154Z",
   "notes": [
     {
       "id": "DP037",
@@ -3668,6 +3668,19 @@
       "code": "bucket = B;  // no clamp needed here\n// After processing the whole string:\nint ans = min(clear, bucket);\nreturn ans >= INF ? -1 : ans;",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/minimum-number-of-food-buckets-to-feed-the-hamsters/description/"
+    },
+    {
+      "id": "sort-records-then-extract-keys",
+      "title": "Sort whole projects, then copy out the dates you search",
+      "takeaway": "Keep start, end and reward together. Sort the projects by start, then copy their starts in that order. Now starts[j] is the start of projects[j], so a binary search tells you exactly which project to use.",
+      "details": "If you sort just the starts and leave the projects in input order, the day you find may be right but the project at that index may be wrong. In CSES Projects, both end days and start days are included: a project ending on day 5 needs a next start strictly after 5. Use upper_bound on starts. For the version that searches previous end days, sort the whole projects by end instead, then copy their ends.",
+      "tags": [
+        "binary-search",
+        "cpp"
+      ],
+      "code": "sort(projects.begin(), projects.end(), [](const Project& a, const Project& b) {\n    return a.start < b.start;\n});\nvector<int> starts;\nfor (const auto& p : projects) starts.push_back(p.start);\nint j = upper_bound(starts.begin(), starts.end(), projects[i].end) - starts.begin();\n// If j == projects.size(), there is no next project.",
+      "language": "cpp",
+      "sourceUrl": null
     }
   ]
 }
