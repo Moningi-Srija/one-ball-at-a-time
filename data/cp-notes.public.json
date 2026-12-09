@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-09T13:24:50.270Z",
+  "generatedAt": "2026-12-09T13:55:10.268Z",
   "notes": [
     {
       "id": "DP037",
@@ -3749,6 +3749,19 @@
       "code": "const int dr[] = {-1, 0, 1, 0}, dc[] = {0, 1, 0, -1};\nint mask = grid[r][c];\nfor (int bit = 0; bit < 4; ++bit) {\n    if ((mask & (1 << bit)) == 0) continue;\n    int nr = r + dr[bit], nc = c + dc[bit];\n    // Check bounds, then process this neighbor.\n}",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/minimum-steps-to-target-cell/"
+    },
+    {
+      "id": "dsu-recognize-must-link-pairs",
+      "title": "When to think of DSU: pairs that must belong together",
+      "takeaway": "Think Union-Find (DSU) when each new pair tells you two things belong together, groups only merge, and you care which group each item belongs to. If A joins B and B joins C, find(A) and find(C) now give the same root.",
+      "details": "Look for clues like “these values must become equal,” “these accounts share an email,” or “are these cities connected after adding a road?” The items in a group share a root, not necessarily an immediate parent. DSU tells you whether a path exists in an undirected graph, not how long it is.\n\nPalindrome example: the operation replaces every copy of a value, so group values, not indices. In [1, 2, 1, 3, 3, 2], the mirrored pairs are (1, 2), (2, 3), (1, 3). Only the first two join separate groups. The third pair is already linked. Two replacements are necessary and sufficient: 1 → 2, then 2 → 3.",
+      "tags": [
+        "disjoint-set-union",
+        "graphs"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": null
     }
   ]
 }
