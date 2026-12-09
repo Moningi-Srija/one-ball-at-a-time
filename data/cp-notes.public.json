@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-09T12:43:20.409Z",
+  "generatedAt": "2026-12-09T12:59:44.270Z",
   "notes": [
     {
       "id": "DP037",
@@ -3719,6 +3719,20 @@
         "debugging"
       ],
       "code": "queue<pair<vector<int>, int>> q;\nq.push({{2, 3}, 4});\nauto [pos, dist] = q.front();  // pair: unpack it\nq.pop();\nint r = pos[0], c = pos[1];    // vector: index it",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/minimum-steps-to-target-cell/"
+    },
+    {
+      "id": "bfs-push-dijkstra-pop",
+      "title": "BFS vs. Dijkstra: when is the distance final?",
+      "takeaway": "In unit-cost BFS, the first route to a cell is already shortest. Mark it visited when you push it. If you wait until you pop it and then expand every queued copy, duplicate work can multiply and cause TLE.",
+      "details": "Two neighbors can both queue the same cell before either copy is popped. Each copy can then queue more copies. On a 3×3 grid with all internal doors open and no exit, starting in a corner gives 19 pushes this way instead of 9. Marking on pop isn’t automatically wrong: skipping already-processed copies before expanding them also prevents repeated expansion. Marking on push avoids even queuing them.\n\nIn Dijkstra with nonnegative weights, the first route you find might cost 10 and a later one might cost 2. Push whenever you improve the distance. When you pop the cheapest entry from the heap, skip it if its cost no longer matches the best known distance; otherwise the distance is final.",
+      "tags": [
+        "graphs",
+        "debugging",
+        "complexity"
+      ],
+      "code": "// Unit-cost BFS: mark the starting cell before its first push too.\nif (!visited[nr][nc]) {\n    visited[nr][nc] = true;\n    q.push({nr, nc});\n}\n\n// Dijkstra with a min-heap of (distance, node):\nauto [d, u] = pq.top();\npq.pop();\nif (d != dist[u]) continue;  // a cheaper entry replaced this one",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/minimum-steps-to-target-cell/"
     }
