@@ -1,4 +1,4 @@
-const CACHE_NAME = 'one-ball-shell-v24';
+const CACHE_NAME = 'one-ball-shell-v25';
 const SHELL_FILES = [
   '/offline.html',
   '/style.css',
@@ -14,6 +14,8 @@ const SHELL_FILES = [
   '/laptop-logic.js',
   '/laptop.js',
   '/focus-sound.js',
+  '/daily-growth-logic.js',
+  '/daily-growth.js',
   '/app.js',
   '/assets/app-icon-192.png',
   '/assets/app-icon-512.png'

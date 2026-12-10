@@ -9,6 +9,8 @@ const { createProgressStore } = require('./progress-store');
 const { registerProgressRoutes } = require('./progress-routes');
 const { createLaptopStore } = require('./laptop-store');
 const { registerLaptopRoutes } = require('./laptop-routes');
+const { createDailyGrowthStore } = require('./daily-growth-store');
+const { registerDailyGrowthRoutes } = require('./daily-growth-routes');
 const { createFixedWindowLimiter, timingSafeStringEqual } = require('./security');
 const { validateCountdowns } = require('./countdown-validation');
 const { validateExpense, validateExpenseFilters, validateExpenseId } = require('./expense-validation');
@@ -495,6 +497,7 @@ app.delete('/api/focus-sessions/:id', requireAuth, async (req, res) => {
 
 registerProgressRoutes(app, requireAuth, createProgressStore(db.pool));
 registerLaptopRoutes(app, requireAuth, createLaptopStore(db.pool));
+registerDailyGrowthRoutes(app, requireAuth, createDailyGrowthStore(db.pool));
 
 const sendIndex = (req, res) => {
   res.set('Cache-Control', 'no-cache');
@@ -510,7 +513,7 @@ app.get('/goal-calendar-logic.js', (req, res) => res.sendFile(path.join(__dirnam
 app.get('/notes-logic.js', (req, res) => res.sendFile(path.join(__dirname, 'notes-logic.js')));
 app.get('/board-slots.js', (req, res) => res.sendFile(path.join(__dirname, 'board-slots.js')));
 app.get('/cp-notebook.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-notebook.js')));
-for (const file of ['progress-logic.js', 'progress-rewards.js', 'progress-floating.js', 'progress.js', 'laptop-logic.js', 'laptop.js', 'focus-sound.js']) {
+for (const file of ['progress-logic.js', 'progress-rewards.js', 'progress-floating.js', 'progress.js', 'laptop-logic.js', 'laptop.js', 'focus-sound.js', 'daily-growth-logic.js', 'daily-growth.js']) {
   app.get(`/${file}`, (req, res) => res.sendFile(path.join(__dirname, file)));
 }
 // Only the validated, privacy-filtered export is served. Never expose the master file.

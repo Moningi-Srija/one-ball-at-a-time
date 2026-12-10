@@ -84,7 +84,7 @@ function setup({ demo = false, enabled = true, supported = true, save } = {}) {
     updateFocusFloatingControls() {}, updateFocusDocumentTitle() {},
     activeFocusDisplay: () => ({ label: 'Time remaining', value: '24:29', caption: '', progress: 0.02, elapsed: 31, reached: false }),
     showToast: value => calls.push({ type: 'toast', value }),
-    progressUI: { close() {} }, laptopUI: { close() {} },
+    progressUI: { close() {} }, laptopUI: { close() {} }, dailyGrowthUI: { close() {} },
     sessionNotice: element(), loginScreen: element(), appRoot: element(), pinInput: element(),
     setTimeout: callback => callback(),
     apiPost: async (url, body) => {

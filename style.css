@@ -3492,3 +3492,82 @@ body.chart-expanded-open { overflow: hidden; }
   .countdown-today-progress-fill { transition: none; }
   .countdown-card { transition: none; }
 }
+
+/* One short daily reflection, kept separate from points and timers. */
+.daily-growth-card {
+  margin: 28px 0 32px;
+  padding: 22px 24px;
+  border: 1.5px solid var(--border);
+  border-top: 4px solid var(--accent);
+  background: linear-gradient(110deg, #fffdfd, #fff3f7);
+  box-shadow: 4px 4px 0 #e9afc42e;
+}
+.daily-growth-header, .daily-growth-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.daily-growth-header h2, .daily-growth-dialog-header h2 {
+  margin: 0;
+  font: 700 26px/1.25 var(--serif);
+}
+.daily-growth-date { margin: 5px 0 0; font-size: 12px; color: var(--text-dim); }
+.daily-growth-subtitle { margin: 12px 0 18px; font-size: 13px; color: var(--text-dim); }
+.daily-growth-yesterday {
+  padding: 10px 12px;
+  margin: 12px 0 18px;
+  border-left: 3px solid #a98ab8;
+  background: #f4edf9;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.daily-growth-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 20px; }
+.daily-growth-field { min-width: 0; }
+.daily-growth-field label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 600; }
+.daily-growth-field input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  background: #fff;
+  font: 400 16px/1.5 var(--sans);
+}
+.daily-growth-field input[aria-invalid="true"] { border-color: var(--danger); }
+.daily-growth-counter { display: block; margin: 5px 0 0; text-align: right; color: var(--text-dim); font-size: 11px; }
+.daily-growth-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.daily-growth-status { margin: 12px 0 0; font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; }
+.daily-growth-status.is-error { color: var(--danger); }
+.daily-growth-status:empty, .daily-growth-recovery:empty { display: none; }
+.daily-growth-recovery { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.daily-growth-card :is(input, button):focus-visible,
+.daily-growth-dialog button:focus-visible { outline: 3px solid #a83565; outline-offset: 3px; }
+.daily-growth-dialog {
+  width: min(620px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  box-sizing: border-box;
+  padding: 24px;
+  border: 1.5px solid var(--border);
+  border-top: 5px solid var(--accent);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 6px 7px 0 #a6607e33;
+  overflow-y: auto;
+}
+.daily-growth-dialog::backdrop { background: #3f293380; }
+.daily-growth-history { margin-top: 18px; }
+.daily-growth-entry { padding: 16px 0; border-top: 1px dashed #d9a3b8; }
+.daily-growth-entry time { display: block; color: var(--accent); font-size: 12px; font-weight: 600; }
+.daily-growth-entry-improved { margin: 8px 0; font: 400 16px/1.65 var(--sans); overflow-wrap: anywhere; }
+.daily-growth-entry-next { margin: 6px 0 12px; font-size: 13px; line-height: 1.6; color: var(--text-dim); overflow-wrap: anywhere; }
+.daily-growth-history-footer { display: flex; justify-content: center; margin-top: 12px; }
+@media (max-width: 640px) {
+  .daily-growth-card { padding: 18px 16px; }
+  .daily-growth-form { grid-template-columns: minmax(0, 1fr); }
+  .daily-growth-header h2, .daily-growth-dialog-header h2 { font-size: 24px; }
+  .daily-growth-dialog { padding: 20px 16px; }
+}

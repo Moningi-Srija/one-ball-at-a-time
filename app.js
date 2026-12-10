@@ -721,6 +721,7 @@ function renderDayClock() {
   clock.textContent = timeLeft;
   clock.parentElement.setAttribute('aria-label', `${timeLeft} left today`);
   if (reminderDayKey && reminderDayKey !== localDateKey()) renderReminders();
+  dailyGrowthUI.tick();
 }
 
 function startOfDay(d) { const x = new Date(d); x.setHours(0,0,0,0); return x; }
@@ -912,7 +913,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
-    if (btn.dataset.tab === 'board') { renderBoard(true); laptopUI.open(); }
+    if (btn.dataset.tab === 'board') { renderBoard(true); laptopUI.open(); dailyGrowthUI.open(); }
     if (btn.dataset.tab === 'goal-calendar') renderGoalCalendar();
     if (btn.dataset.tab === 'countdowns') renderCountdowns();
     if (btn.dataset.tab === 'notes') {
@@ -6688,6 +6689,13 @@ const laptopUI = window.LaptopUI.mount({
   },
   onUnauthorized: () => showLogin('Your session expired. Sign in to load your laptop log again.'),
 });
+const dailyGrowthUI = window.DailyGrowthUI.mount({
+  document,
+  demo: DEMO_MODE,
+  request: apiRequest,
+  toast: showToast,
+  onUnauthorized: () => showLogin('Your session expired. Sign in to load your daily check-in again.'),
+});
 
 function configureDemoUi() {
   if (!DEMO_MODE) return;
@@ -6702,6 +6710,7 @@ resetDemoButton.addEventListener('click', () => {
   localStorage.removeItem(DEMO_STORAGE_KEY);
   progressUI.resetDemo();
   laptopUI.resetDemo();
+  dailyGrowthUI.resetDemo();
   window.location.reload();
 });
 
@@ -6710,6 +6719,7 @@ function showLogin(message) {
   focusSound.stop();
   progressUI.close();
   laptopUI.close();
+  dailyGrowthUI.close();
   if (message) {
     sessionNotice.textContent = message;
     sessionNotice.classList.add('show');
@@ -6786,6 +6796,7 @@ async function startApp() {
   applyDeepLinkFromQuery();
   laptopUI.open();
   updateFocusMiniTimer();
+  dailyGrowthUI.open();
   updateFocusDocumentTitle();
   publishAndroidWidgetSnapshot();
 }
