@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-09T13:55:10.268Z",
+  "generatedAt": "2026-12-10T10:41:04.736Z",
   "notes": [
     {
       "id": "DP037",
@@ -3761,6 +3761,19 @@
       ],
       "code": null,
       "language": null,
+      "sourceUrl": null
+    },
+    {
+      "id": "dsu-first-index-as-id",
+      "title": "DSU on values: use the first index as the ID",
+      "takeaway": "If DSU only needs to recognize equal values, use the first index where each value appears as its node ID. Equal values get the same ID in one pass, without sorting or changing the array. Use sorted ranks when the order of the values matters.",
+      "details": "For [50, 8, 50, 3], the IDs are [0, 1, 0, 3]. Both 50s refer to node 0. ID 2 is unused, which is fine: size the DSU by the array length, not the number of distinct values. To merge a mirrored pair, use id[nums[l]] and id[nums[r]], not l and r. Building the map takes O(n) expected time with unordered_map.",
+      "tags": [
+        "disjoint-set-union",
+        "cpp"
+      ],
+      "code": "unordered_map<int, int> id;\nfor (int i = 0; i < n; ++i) {\n    if (!id.count(nums[i])) id[nums[i]] = i;\n}\n// For a mirrored pair: unite(id[nums[l]], id[nums[r]]);",
+      "language": "cpp",
       "sourceUrl": null
     }
   ]
