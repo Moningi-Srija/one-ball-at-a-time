@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-10T10:41:04.736Z",
+  "generatedAt": "2026-12-10T11:27:41.782Z",
   "notes": [
     {
       "id": "DP037",
@@ -3773,6 +3773,19 @@
         "cpp"
       ],
       "code": "unordered_map<int, int> id;\nfor (int i = 0; i < n; ++i) {\n    if (!id.count(nums[i])) id[nums[i]] = i;\n}\n// For a mirrored pair: unite(id[nums[l]], id[nums[r]]);",
+      "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "dsu-map-actual-values",
+      "title": "DSU on sparse values: use the value itself as the key",
+      "takeaway": "If the values are the nodes, parent and sz can both be hash maps keyed by the actual values. Call unite(nums[l], nums[r]) directly: no sorting, ID conversion, or vector sized by the largest value.",
+      "details": "For [8, 1000000000, 8], each map needs just two keys. Initialize each new value as its own parent with size 1 before calling find; reading an unseen parent[x] would insert 0, not x. During a merge, compare sizes at the roots and update the size of the surviving root. With dense IDs already available, vectors also work and avoid hashing on each parent lookup.",
+      "tags": [
+        "disjoint-set-union",
+        "cpp"
+      ],
+      "code": "unordered_map<int, int> parent, sz;\nfor (int x : nums) {\n    if (parent.count(x)) continue;\n    parent[x] = x;\n    sz[x] = 1;\n}",
       "language": "cpp",
       "sourceUrl": null
     }
