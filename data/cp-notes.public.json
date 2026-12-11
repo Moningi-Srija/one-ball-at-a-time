@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T05:56:11.259Z",
+  "generatedAt": "2026-12-11T08:13:20.815Z",
   "notes": [
     {
       "id": "DP037",
@@ -3645,13 +3645,13 @@
     },
     {
       "id": "cpp-using-vs-typedef",
-      "title": "C++: using ll and typedef mean the same thing",
-      "takeaway": "Both using ll = long long; and typedef long long ll; give long long the nickname ll. Pick either one. With using, read it left to right: name = existing type.",
-      "details": "After either declaration, ll total = 0; means exactly the same thing as long long total = 0;. The alias does not create a new type.",
+      "title": "C++ type aliases: name one heap entry first",
+      "takeaway": "Read using as name = existing type. When the same pair appears three times in a priority_queue declaration, name one heap item Entry and reuse that name.",
+      "details": "Both using ll = long long; and typedef long long ll; name the same type. In Dijkstra, one Entry holds {cost, permutation}. Read the queue parameters as: one item, the container of items, and the comparator. With cost first, greater<Entry> puts the lowest cost on top.",
       "tags": [
         "cpp"
       ],
-      "code": "using ll = long long;  // or: typedef long long ll;\nll total = 0;",
+      "code": "using ll = long long;  // or: typedef long long ll;\nusing Entry = pair<ll, vector<int>>;  // {cost, permutation}\npriority_queue<Entry, vector<Entry>, greater<Entry>> pq;",
       "language": "cpp",
       "sourceUrl": null
     },
