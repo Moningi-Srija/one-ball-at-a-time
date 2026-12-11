@@ -91,6 +91,8 @@
   <!-- BOARD -->
   <section id="tab-board" class="tab-panel active">
     <section class="laptop-goal" id="laptopGoal"></section>
+    <section id="dailyGrowth" aria-label="My 1% daily check-in"></section>
+
     <section class="reminder-featured board-reminder" id="boardReminder" aria-labelledby="boardReminderTitle" hidden>
       <div>
         <h2 class="reminder-kicker" id="boardReminderTitle">Phil’s-osophy · A note to self</h2>
@@ -114,14 +116,6 @@
       </div>
     </section>
 
-    <section class="frog-section" aria-labelledby="frogTitle">
-      <div class="section-head">
-        <h2 id="frogTitle">Eat the Frog</h2>
-        <span class="hint">Choose the one task that makes everything else easier.</span>
-      </div>
-      <div id="frogContent"></div>
-    </section>
-
     <section class="today-progress" aria-labelledby="todayProgressTitle">
       <div class="section-head">
         <h2 id="todayProgressTitle">This is how much life you lived today</h2>
@@ -129,8 +123,6 @@
       </div>
       <div id="todayProgress"></div>
     </section>
-
-    <section id="dailyGrowth" aria-label="My 1% daily check-in"></section>
 
     <div class="section-head board-heading">
       <h2>Active Top 5</h2>
@@ -141,6 +133,14 @@
     </div>
     <p class="slot-settings-status" id="slotSettingsStatus" role="status"></p>
     <div class="board-grid" id="board"></div>
+
+    <section class="frog-section" aria-labelledby="frogTitle">
+      <div class="section-head">
+        <h2 id="frogTitle">Eat the Frog</h2>
+        <span class="hint">Choose the one task that makes everything else easier.</span>
+      </div>
+      <div id="frogContent"></div>
+    </section>
   </section>
 
   <section id="tab-progress" class="tab-panel" aria-label="Custom progress goals"></section>

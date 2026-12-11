@@ -17,12 +17,27 @@ function functionSource(name) {
 test('My 1% is a single Home card, not another tab, and its dependencies load before the app', () => {
   const html = read('index.html');
   assert.equal((html.match(/id="dailyGrowth"/g) || []).length, 1);
-  assert.ok(html.indexOf('id="todayProgress"') < html.indexOf('id="dailyGrowth"'));
-  assert.ok(html.indexOf('id="dailyGrowth"') < html.indexOf('id="board"'));
   assert.doesNotMatch(html, /data-tab="daily-growth"/);
   const logic = html.indexOf('src="/daily-growth-logic.js"');
   const ui = html.indexOf('src="/daily-growth.js"');
   assert.ok(logic >= 0 && logic < ui && ui < html.indexOf('src="/app.js"'));
+});
+
+test('Home places My 1% immediately after laptop time and Eat the Frog below the five task cards', () => {
+  const html = read('index.html');
+  const boardStart = html.indexOf('id="tab-board"');
+  const nextTab = html.indexOf('id="tab-progress"');
+  assert.ok(boardStart >= 0 && nextTab > boardStart);
+  const board = html.slice(boardStart, nextTab);
+  assert.match(board, /id="laptopGoal"><\/section>\s*<section id="dailyGrowth"/);
+  const order = ['dailyGrowth', 'boardReminder', 'boardCpNote', 'todayProgress', 'board', 'frogTitle', 'frogContent'];
+  let previous = -1;
+  for (const id of order) {
+    const position = board.indexOf(`id="${id}"`);
+    assert.ok(position > previous, `${id} must follow the preceding Home section`);
+    previous = position;
+  }
+  assert.equal((html.match(/id="frogContent"/g) || []).length, 1, 'moving the frog section must not duplicate its controls');
 });
 
 test('production, isolated preview, and offline shell expose only the browser modules', () => {

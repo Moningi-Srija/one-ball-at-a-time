@@ -12,6 +12,7 @@ class Element {
   constructor(tag) {
     this.tagName = tag.toUpperCase(); this.children = []; this.listeners = {}; this.attributes = {};
     this.value = ''; this.textContent = ''; this.className = ''; this.disabled = false; this.hidden = false;
+    this.style = {}; this.clientWidth = 300; this.clientHeight = 70; this.offsetHeight = 73; this.scrollHeight = 70;
     this.classList = {
       add: name => { this.className = `${this.className} ${name}`.trim(); },
       toggle: (name, enabled) => {
@@ -46,11 +47,14 @@ class Element {
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
 }
 
-function setup({ demo = false, request, storage = memoryStorage(), session = memoryStorage() } = {}) {
+function setup({ demo = false, request, storage = memoryStorage(), session = memoryStorage(), ResizeObserver, fonts } = {}) {
   let instant = '2026-12-09T12:00:00.000Z', unauthorized = 0;
   const root = new Element('section'), body = new Element('body'); body.append(root);
+  const windowEvents = new Map();
   const document = {
-    body, defaultView: { localStorage: storage, sessionStorage: session },
+    body, fonts, defaultView: { localStorage: storage, sessionStorage: session, ResizeObserver,
+      addEventListener: (name, callback) => windowEvents.set(name, callback),
+      removeEventListener: (name, callback) => { if (windowEvents.get(name) === callback) windowEvents.delete(name); } },
     getElementById: id => id === 'dailyGrowth' ? root : null,
     createElement: tag => new Element(tag),
   };
@@ -58,12 +62,23 @@ function setup({ demo = false, request, storage = memoryStorage(), session = mem
   const ui = mount({ document, demo, request: request || (async () => ({ entries: [] })),
     toast: message => toasts.push(message), onUnauthorized: () => { unauthorized++; },
     now: () => new Date(instant), timeZone: () => 'UTC' });
-  const button = label => body.querySelectorAll('button').find(node => node.textContent === label);
-  const input = name => root.querySelectorAll('input').find(node => node.name === name);
-  const type = async (name, value) => { const node = input(name); node.value = value; await node.dispatch('input'); };
+  const visible = node => !node.hidden && (!node.parent || visible(node.parent));
+  const button = label => {
+    const dialog = body.querySelector('dialog');
+    const scope = dialog?.open ? dialog : body;
+    return scope.querySelectorAll('button').find(node => node.textContent === label && visible(node));
+  };
+  const input = name => root.querySelectorAll('textarea').find(node => node.name === name);
+  const type = async (name, value) => {
+    if (root.querySelector('form').hidden) await button('Edit').click();
+    if (name === 'nextStep' && root.querySelector('.daily-growth-field-tomorrow').hidden) {
+      await root.querySelector('.daily-growth-tomorrow-toggle').click();
+    }
+    const node = input(name); node.value = value; await node.dispatch('input');
+  };
   const submit = () => root.querySelector('form').dispatch('submit');
   const text = node => [node.textContent, ...node.children.map(text)].join(' ');
-  return { root, body, ui, storage, session, button, input, type, submit, text, toasts,
+  return { root, body, ui, storage, session, button, input, type, submit, text, toasts, windowEvents, visible,
     advance: next => { instant = next; }, unauthorized: () => unauthorized };
 }
 
@@ -72,6 +87,139 @@ const entry = (date = '2026-12-09', extra = {}) => ({
   createdAt: `${date}T12:00:00.000Z`, updatedAt: `${date}T12:00:00.000Z`, ...extra,
 });
 const payload = extra => ({ improved: 'I tried.', nextStep: '', timeZone: 'UTC', revision: null, ...extra });
+
+test('journal editor keeps accessible labels while badge stickers stay decorative', async () => {
+  const view = setup({ demo: true }); await view.ui.open();
+  assert.equal(view.root.getAttribute('aria-labelledby'), 'dailyGrowthTitle');
+  assert.equal(view.root.querySelector('h2').textContent, 'My 1%');
+  for (const selector of ['.daily-growth-emblem', '.daily-growth-stamp']) {
+    const decoration = view.root.querySelector(selector);
+    assert.equal(decoration.getAttribute('aria-hidden'), 'true');
+    assert.equal(decoration.querySelector('button'), null);
+  }
+  assert.equal(view.root.querySelector('.daily-growth-emblem-value').textContent, '1%');
+  assert.equal(view.root.querySelector('.daily-growth-field-kicker'), null);
+  assert.equal(view.root.querySelector('.daily-growth-prompt').textContent, 'What got a little better today?');
+  assert.equal(view.root.querySelector('.daily-growth-header-tools').querySelector('button'), view.button('Past days'));
+  for (const [name, modifier, required] of [
+    ['improved', 'today', true], ['nextStep', 'tomorrow', false],
+  ]) {
+    const panel = view.root.querySelector(`.daily-growth-field-${modifier}`);
+    assert.equal(panel.querySelector('label').htmlFor, view.input(name).id);
+    assert.equal(view.input(name).required, required);
+    assert.equal(view.input(name).getAttribute('aria-describedby'), `dailyGrowth-${name}-count`);
+  }
+  assert.equal(view.root.querySelector('.daily-growth-reader').hidden, true);
+});
+
+test('a confirmed save becomes a full-text reading view, and explicit Edit opens the same saved entry', async () => {
+  const view = setup({ demo: true }); await view.ui.open();
+  const text = 'I broke a difficult task into one smaller action, tried it, and understood what to do next instead of waiting for a perfect plan.';
+  await view.type('improved', text);
+  await view.submit();
+  assert.equal(view.root.querySelector('.daily-growth-reflection').textContent, text);
+  assert.equal(view.root.querySelector('form').hidden, true);
+  assert.equal(view.root.querySelector('.daily-growth-reader').hidden, false);
+  assert.equal(view.visible(view.root.querySelector('.daily-growth-counter')), false);
+  assert.equal(view.button('Edit').getAttribute('aria-label'), 'Edit this reflection');
+  assert.equal(view.button('Edit').focused, true);
+  await view.button('Edit').click();
+  assert.equal(view.root.querySelector('form').hidden, false);
+  assert.equal(view.input('improved').value, text);
+  assert.equal(view.input('improved').focused, true);
+  await view.type('nextStep', 'Try the next example.');
+  await view.submit();
+  assert.equal(view.root.querySelector('.daily-growth-next-value').textContent, 'Try the next example.');
+  assert.equal(view.root.querySelector('.daily-growth-next').hidden, false);
+  assert.equal(view.root.querySelector('form').hidden, true);
+  view.ui.close();
+  assert.equal(view.root.querySelector('.daily-growth-reflection').textContent, '');
+  assert.equal(view.root.querySelector('.daily-growth-next-value').textContent, '');
+});
+
+test('history Edit opens the past-day editor and its confirmed save has an accurately dated reading view', async () => {
+  const view = setup({ request: async (url, options) => options
+    ? { entry: entry(url.split('/').pop(), { ...options.body, revision: 1 }) }
+    : { entries: [entry('2026-12-08')] } });
+  await view.ui.open(); await view.button('Past days').click(); await view.button('Edit').click();
+  assert.equal(view.root.querySelector('form').hidden, false);
+  assert.equal(view.root.querySelector('.daily-growth-prompt').textContent, 'What got a little better that day?');
+  assert.equal(view.button('Save changes').disabled, false);
+  await view.submit();
+  assert.equal(view.root.querySelector('.daily-growth-reader-kicker').textContent, 'THAT DAY’S 1%');
+  assert.equal(view.root.querySelector('form').hidden, true);
+  assert.match(view.root.querySelector('.daily-growth-date').textContent, /Saved · Dec 8/);
+  await view.button('Back to today').click();
+  assert.equal(view.root.querySelector('form').hidden, false);
+  assert.equal(view.input('improved').value, '');
+});
+
+test('loading while editing and failed saves keep the editor visible instead of showing an old saved reflection', async () => {
+  let resolveRequest, defer = false;
+  const view = setup({ request: async (url, options) => {
+    if (!defer) return { entries: [entry()] };
+    return new Promise((resolve, reject) => { resolveRequest = options ? reject : resolve; });
+  } });
+  await view.ui.open(); await view.button('Edit').click();
+  defer = true; const loading = view.ui.open();
+  assert.equal(view.root.querySelector('form').hidden, false);
+  resolveRequest({ entries: [entry()] }); await loading;
+  assert.equal(view.root.querySelector('form').hidden, false);
+  await view.type('improved', 'Keep this new draft visible.');
+  const saving = view.submit();
+  assert.equal(view.root.querySelector('form').hidden, false);
+  resolveRequest(new Error('Network unavailable')); await saving;
+  assert.equal(view.root.querySelector('form').hidden, false);
+  assert.equal(view.root.querySelector('.daily-growth-reader').hidden, true);
+  assert.equal(view.input('improved').value, 'Keep this new draft visible.');
+  assert.match(view.text(view.root), /Save not confirmed/);
+});
+
+test('optional next-step disclosure is accessible, preserves collapsed text, and reopens on Edit', async () => {
+  const view = setup({ demo: true }); await view.ui.open();
+  const toggle = view.root.querySelector('.daily-growth-tomorrow-toggle');
+  const panel = view.root.querySelector('.daily-growth-field-tomorrow');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(toggle.getAttribute('aria-controls'), panel.id); assert.equal(panel.hidden, true);
+  await toggle.click(); assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(view.input('nextStep').focused, true);
+  await view.type('improved', 'I started.'); await view.type('nextStep', 'Try again tomorrow.');
+  await toggle.click(); assert.equal(panel.hidden, true);
+  assert.equal(view.input('nextStep').value, 'Try again tomorrow.');
+  await view.submit(); await view.button('Edit').click();
+  assert.equal(panel.hidden, false); assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(view.input('nextStep').value, 'Try again tomorrow.');
+});
+
+test('saved browser reload opens the reader but an unsaved edited draft reloads into the editor', async () => {
+  const storage = memoryStorage(), session = memoryStorage();
+  const first = setup({ demo: true, storage, session }); await first.ui.open();
+  await first.type('improved', '<strong>Literal reflection</strong>'); await first.submit();
+  const savedReload = setup({ demo: true, storage, session }); await savedReload.ui.open();
+  assert.equal(savedReload.root.querySelector('form').hidden, true);
+  assert.equal(savedReload.root.querySelector('.daily-growth-reflection').textContent, '<strong>Literal reflection</strong>');
+  assert.equal(savedReload.root.querySelector('.daily-growth-reflection').children.length, 0);
+  await savedReload.button('Edit').click(); await savedReload.type('improved', 'New unsaved reflection');
+  const draftReload = setup({ demo: true, storage, session }); await draftReload.ui.open();
+  assert.equal(draftReload.root.querySelector('form').hidden, false);
+  assert.equal(draftReload.input('improved').value, 'New unsaved reflection');
+  assert.equal(draftReload.root.querySelector('.daily-growth-reader').hidden, true);
+});
+
+test('a late-loading font refits wrapped text without needing a width change', async () => {
+  let finishFonts;
+  const ready = new Promise(resolve => { finishFonts = resolve; });
+  const view = setup({ demo: true, fonts: { ready } });
+  await view.ui.open();
+  const field = view.input('improved');
+  field.clientWidth = 300;
+  field.clientHeight = 72;
+  field.offsetHeight = 75;
+  field.scrollHeight = 120;
+  finishFonts();
+  await ready;
+  assert.equal(field.style.height, '123px');
+});
 
 test('one compact card saves and edits one reflection per day with an optional next step', async () => {
   const view = setup({ demo: true });
@@ -82,7 +230,7 @@ test('one compact card saves and edits one reflection per day with an optional n
   await view.type('improved', 'I solved one small part.');
   await view.type('nextStep', 'Try the next part.');
   await view.submit();
-  assert.ok(view.button('Save changes'));
+  assert.ok(view.button('Edit'));
   assert.match(view.text(view.root), /Saved\. You can edit/);
   await view.type('improved', 'I understood that small part.');
   await view.submit();
@@ -106,6 +254,79 @@ test('Unicode counters and paste enforce a 140-codepoint single line', async () 
   assert.equal(event.defaultPrevented, true);
   assert.equal(next.value, 'First second third fourth');
   assert.equal(singleLine('a\r\nb'), 'a b');
+});
+
+test('reflection fields wrap visually and grow without becoming paragraph fields', async () => {
+  const view = setup({ demo: true }); await view.ui.open();
+  assert.equal(view.root.querySelectorAll('input').length, 0);
+  assert.equal(view.root.querySelectorAll('textarea').length, 2);
+  const field = view.input('improved');
+  assert.equal(field.wrap, 'soft'); assert.equal(field.rows, 1);
+  assert.match(field.className, /daily-growth-input/);
+  field.scrollHeight = 126;
+  await view.type('improved', 'I broke a difficult task into one smaller action, tried it, and understood what to do next instead of waiting for a perfect plan.');
+  assert.equal(field.style.height, '129px');
+  await view.submit();
+  const saved = JSON.parse(view.storage.getItem(DEMO_KEY)).entries[0];
+  assert.equal(saved.improved, field.value);
+  assert.doesNotMatch(saved.improved, /[\r\n]/);
+  field.scrollHeight = 70; await view.type('improved', 'One small step.');
+  assert.equal(field.style.height, '73px');
+});
+
+test('Enter inserts a space and input fallback removes paragraph breaks before persisting', async () => {
+  const view = setup({ demo: true }); await view.ui.open();
+  const field = view.input('improved'); await view.type('improved', 'Firstsecond');
+  field.setSelectionRange(5, 5);
+  const enter = await field.dispatch('beforeinput', { inputType: 'insertLineBreak' });
+  assert.equal(enter.defaultPrevented, true); assert.equal(field.value, 'First second');
+  assert.equal(field.selectionStart, 6);
+  field.setSelectionRange(0, 5);
+  const paragraph = await field.dispatch('beforeinput', { inputType: 'insertParagraph' });
+  assert.equal(paragraph.defaultPrevented, true); assert.doesNotMatch(field.value, /[\r\n]/);
+  await view.type('improved', 'First\n\nsecond\r\nthird\u2029last');
+  assert.equal(field.value, 'First second third last');
+  await view.submit();
+  assert.equal(JSON.parse(view.storage.getItem(DEMO_KEY)).entries[0].improved, 'First second third last');
+});
+
+test('hidden saved fields refit on Board reopen and viewport resize without changing their text', async () => {
+  const text = 'A long saved reflection stays readable after opening this tab on a narrow phone screen.';
+  const view = setup({ request: async () => ({ entries: [entry('2026-12-09', { improved: text })] }) });
+  const field = view.input('improved'); field.clientWidth = 0; field.scrollHeight = 0;
+  await view.ui.open();
+  assert.equal(field.value, text); assert.equal(field.style.height, undefined);
+  await view.button('Edit').click();
+  field.clientWidth = 300; field.scrollHeight = 98;
+  await view.ui.open(); assert.equal(field.style.height, '101px');
+  field.clientWidth = 180; field.scrollHeight = 154;
+  view.windowEvents.get('resize')();
+  assert.equal(field.style.height, '157px'); assert.equal(field.value, text);
+  view.ui.close(); assert.equal(view.windowEvents.has('resize'), false);
+});
+
+test('ResizeObserver refits width changes but ignores its own height changes and disconnects on close', async () => {
+  const observers = [];
+  class ResizeObserver {
+    constructor(callback) { this.callback = callback; this.targets = []; observers.push(this); }
+    observe(target) { this.targets.push(target); }
+    disconnect() { this.disconnected = true; }
+  }
+  const view = setup({ demo: true, ResizeObserver }); await view.ui.open();
+  assert.equal(observers.length, 1); assert.equal(observers[0].targets.length, 2);
+  const field = view.input('improved'), observer = observers[0];
+  field.scrollHeight = 130;
+  observer.callback([{ target: field, contentRect: { width: 250, height: 70 } }]);
+  assert.equal(field.style.height, '133px');
+  field.style.height = 'unchanged';
+  observer.callback([{ target: field, contentRect: { width: 250, height: 130 } }]);
+  assert.equal(field.style.height, 'unchanged');
+  field.scrollHeight = 190;
+  observer.callback([{ target: field, contentRect: { width: 150, height: 130 } }]);
+  assert.equal(field.style.height, '193px');
+  await view.ui.open(); assert.equal(observers.length, 1);
+  view.ui.close(); assert.equal(observer.disconnected, true);
+  await view.ui.open(); assert.equal(observers.length, 2);
 });
 
 test('Board revisits and data refresh never overwrite a dirty draft', async () => {
@@ -144,11 +365,14 @@ test('midnight preserves the old draft with its date until explicitly returning 
   assert.match(view.root.querySelector('.daily-growth-date').textContent, /Today · Dec 10/);
 });
 
-test('yesterday’s next step is a small hint and history edits use the same card safely', async () => {
-  const records = [entry('2026-12-08', { improved: '<img src=x onerror=alert(1)>', nextStep: 'Try one test.' })];
+test('yesterday’s next step becomes today’s intention and history edits use the same card safely', async () => {
+  const records = [entry('2026-12-08', { improved: '<img src=x onerror=alert(1)>', nextStep: 'Try one test.' }),
+    entry('2026-12-07', { nextStep: 'Practise the small example.' })];
   const view = setup({ request: async (url, options) => options ? { entry: entry(url.split('/').pop(), options.body) } : { entries: records } });
   await view.ui.open();
-  assert.equal(view.root.querySelector('.daily-growth-yesterday').textContent, 'Yesterday’s next step: Try one test.');
+  assert.equal(view.root.querySelector('.daily-growth-intention-label').textContent, 'Today’s intention');
+  assert.equal(view.root.querySelector('.daily-growth-intention-value').textContent, 'Try one test.');
+  assert.equal(view.root.querySelector('.daily-growth-intention-source').textContent, 'You set this yesterday.');
   await view.type('improved', 'Today draft');
   await view.button('Past days').click();
   assert.equal(view.body.querySelector('dialog').open, true);
@@ -157,8 +381,80 @@ test('yesterday’s next step is a small hint and history edits use the same car
   await view.button('Edit').click();
   assert.equal(view.body.querySelector('dialog'), null);
   assert.equal(view.input('improved').value, records[0].improved);
+  assert.equal(view.root.querySelector('.daily-growth-intention-label').textContent, 'The intention for this day');
+  assert.equal(view.root.querySelector('.daily-growth-intention-value').textContent, 'Practise the small example.');
+  assert.match(view.root.querySelector('.daily-growth-intention-source').textContent, /Dec 7, 2026/);
   await view.button('Back to today').click();
   assert.equal(view.input('improved').value, 'Today draft');
+  assert.equal(view.root.querySelector('.daily-growth-intention-value').textContent, 'Try one test.');
+});
+
+test('today’s intention stays visible in reading and editing views and is safely cleared on close', async () => {
+  const intention = '<img src=x onerror=alert(1)> Work through one example.';
+  const view = setup({ request: async () => ({ entries: [entry(), entry('2026-12-08', { nextStep: intention })] }) });
+  await view.ui.open();
+  const panel = view.root.querySelector('.daily-growth-yesterday');
+  const value = view.root.querySelector('.daily-growth-intention-value');
+  assert.equal(view.root.querySelector('form').hidden, true);
+  assert.equal(view.root.querySelector('.daily-growth-reader-kicker').textContent, 'TODAY’S 1%');
+  assert.equal(view.visible(panel), true);
+  assert.equal(value.textContent, intention);
+  assert.equal(value.children.length, 0);
+  assert.equal(view.root.querySelectorAll('img').length, 0);
+  await view.button('Edit').click();
+  assert.equal(view.root.querySelector('form').hidden, false);
+  assert.equal(view.visible(panel), true);
+  assert.equal(value.textContent, intention);
+  view.ui.close();
+  for (const cls of ['label', 'value', 'source']) {
+    assert.equal(view.root.querySelector(`.daily-growth-intention-${cls}`).textContent, '');
+  }
+  assert.doesNotMatch(view.text(view.root), /Work through one example/);
+});
+
+test('a saved tomorrow step becomes today’s intention at midnight, stays after saving, and never leaks into another day', async () => {
+  const view = setup({ demo: true }); await view.ui.open();
+  await view.type('improved', 'I tried one example.');
+  await view.type('nextStep', 'Solve a new example independently.');
+  await view.submit();
+  assert.equal(view.root.querySelector('.daily-growth-next-label').textContent, 'Tomorrow’s next step');
+  view.advance('2026-12-10T00:01:00Z'); view.ui.tick();
+  const panel = view.root.querySelector('.daily-growth-yesterday');
+  assert.equal(view.visible(panel), true);
+  assert.equal(view.root.querySelector('.daily-growth-intention-label').textContent, 'Today’s intention');
+  assert.equal(view.root.querySelector('.daily-growth-intention-value').textContent, 'Solve a new example independently.');
+  assert.equal(view.input('improved').value, '');
+  await view.type('improved', 'I solved the new example.'); await view.submit();
+  assert.equal(view.root.querySelector('form').hidden, true);
+  assert.equal(view.visible(panel), true);
+  view.advance('2026-12-11T00:01:00Z'); view.ui.tick();
+  assert.equal(view.visible(panel), false);
+  assert.equal(view.root.querySelector('.daily-growth-intention-value').textContent, '');
+});
+
+test('an absent or empty immediately previous day never borrows an older next step', async () => {
+  for (const previous of [[], [entry('2026-12-08')]]) {
+    const view = setup({ request: async () => ({ entries: [entry('2026-12-07', { nextStep: 'An old plan' }), ...previous] }) });
+    await view.ui.open();
+    assert.equal(view.root.querySelector('.daily-growth-yesterday').hidden, true);
+    assert.equal(view.root.querySelector('.daily-growth-intention-value').textContent, '');
+  }
+});
+
+test('midnight keeps an unsaved plan with its original day and only saved next steps become today’s intention', async () => {
+  const records = [entry('2026-12-09', { nextStep: 'The confirmed plan for tomorrow.' }),
+    entry('2026-12-08', { nextStep: 'The intention for December 9.' })];
+  const view = setup({ request: async () => ({ entries: records }) }); await view.ui.open();
+  await view.type('nextStep', 'An unsaved different plan.');
+  view.advance('2026-12-10T00:01:00Z'); view.ui.tick();
+  assert.match(view.root.querySelector('.daily-growth-date').textContent, /Editing · Dec 9/);
+  assert.equal(view.input('nextStep').value, 'An unsaved different plan.');
+  assert.equal(view.root.querySelector('.daily-growth-intention-label').textContent, 'The intention for this day');
+  assert.equal(view.root.querySelector('.daily-growth-intention-value').textContent, 'The intention for December 9.');
+  await view.button('Back to today').click();
+  assert.equal(view.root.querySelector('.daily-growth-intention-label').textContent, 'Today’s intention');
+  assert.equal(view.root.querySelector('.daily-growth-intention-value').textContent, 'The confirmed plan for tomorrow.');
+  assert.equal(view.input('nextStep').value, '');
 });
 
 test('history is newest-first, twenty at a time, with dated edit buttons', async () => {
@@ -200,6 +496,8 @@ test('conflicts preserve the draft until an explicit saved-version reload', asyn
   await view.ui.open(); await view.type('improved', 'My uncommitted draft'); await view.submit();
   assert.equal(view.input('improved').value, 'My uncommitted draft');
   assert.equal(view.button('Save changes').disabled, true);
+  assert.equal(view.root.querySelector('form').hidden, false);
+  assert.equal(view.root.querySelector('.daily-growth-reader').hidden, true);
   await view.ui.open();
   assert.equal(view.input('improved').value, 'My uncommitted draft');
   assert.equal(view.button('Save changes').disabled, true);

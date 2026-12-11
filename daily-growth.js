@@ -64,6 +64,8 @@
     let entries = [], drafts = new Map(), active = false, loaded = false, loading = false, busy = false;
     let generation = 0, selectedDate = '', lastToday = '', errorText = '', conflict = false;
     let dialog = null, historyLimit = 20, draftWarning = '', restored = false;
+    let resizeObserver = null, watchingSize = false;
+    const editingDays = new Set(), tomorrowExpanded = new Map();
     const draftKey = `${DRAFT_KEY}-${demo ? 'demo' : 'private'}`;
     const today = () => Logic.localDateKey(now(), timeZone());
     const el = (tag, cls, text) => {
@@ -130,49 +132,82 @@
     const title = el('h2', '', 'My 1%'); title.id = 'dailyGrowthTitle';
     root.setAttribute('aria-labelledby', title.id);
     const date = el('p', 'daily-growth-date');
-    const copy = el('div'); copy.append(title, date);
+    const copy = el('div', 'daily-growth-heading-copy');
+    copy.append(title, date);
+    const emblem = el('div', 'daily-growth-emblem'); emblem.setAttribute('aria-hidden', 'true');
+    emblem.append(el('span', 'daily-growth-emblem-value', '1%'), el('span', 'daily-growth-emblem-caption', 'BETTER'));
+    const identity = el('div', 'daily-growth-identity'); identity.append(emblem, copy);
     const past = button('Past days', showHistory, 'btn ghost small daily-growth-history-button');
-    const header = el('div', 'daily-growth-header'); header.append(copy, past);
-    const subtitle = el('p', 'daily-growth-subtitle', 'One line for what got a little better. One small step for tomorrow.');
-    const yesterday = el('p', 'daily-growth-yesterday');
+    const stamp = el('span', 'daily-growth-stamp', 'Small steps still count'); stamp.setAttribute('aria-hidden', 'true');
+    const tools = el('div', 'daily-growth-header-tools');
+    tools.append(stamp, past);
+    const header = el('div', 'daily-growth-header'); header.append(identity, tools);
+    const yesterday = el('div', 'daily-growth-yesterday');
+    const intentionLabel = el('span', 'daily-growth-intention-label');
+    const intentionValue = el('p', 'daily-growth-intention-value');
+    const intentionSource = el('p', 'daily-growth-intention-source');
+    yesterday.append(intentionLabel, intentionValue, intentionSource);
     const form = el('form', 'daily-growth-form');
+    const prompt = el('p', 'daily-growth-prompt', 'What got a little better today?');
+    form.append(prompt);
+    const tomorrowToggle = button('+ A small step for tomorrow', () => {
+      const expanded = tomorrowExpanded.get(selectedDate) ?? Boolean(draftFor(selectedDate).nextStep);
+      tomorrowExpanded.set(selectedDate, !expanded);
+      renderState(); fitFields();
+      if (!expanded) fields.nextStep.input.focus();
+    }, 'btn ghost small daily-growth-tomorrow-toggle');
+    tomorrowToggle.setAttribute('aria-controls', 'dailyGrowth-nextStepPanel');
     const fields = {};
     for (const [name, label, placeholder] of [
       ['improved', 'Today, I improved…', 'Something I learned, tried, or did a little better'],
       ['nextStep', 'Tomorrow, one small step… (optional)', 'One thing I want to try next'],
     ]) {
-      const row = el('div', 'daily-growth-field');
+      const row = el('div', `daily-growth-field daily-growth-field-${name === 'improved' ? 'today' : 'tomorrow'}`);
+      if (name === 'nextStep') { row.id = 'dailyGrowth-nextStepPanel'; form.append(tomorrowToggle); }
       const labelNode = el('label', '', label); labelNode.htmlFor = `dailyGrowth-${name}`;
-      const input = el('input'); input.type = 'text'; input.id = labelNode.htmlFor;
+      const input = el('textarea', 'daily-growth-input'); input.id = labelNode.htmlFor;
+      input.rows = 1; input.wrap = 'soft';
       input.name = name; input.maxLength = Logic.MAX_LENGTH * 2;
       input.placeholder = placeholder; input.autocomplete = 'off';
       input.required = name === 'improved';
       const counter = el('span', 'daily-growth-counter'); counter.id = `${input.id}-count`;
       input.setAttribute('aria-describedby', counter.id);
-      fields[name] = { input, counter, label: labelNode };
-      input.addEventListener('input', () => {
-        input.value = singleLine(input.value);
+      fields[name] = { input, counter, label: labelNode, row };
+      const updateText = (value, caret) => {
+        input.value = singleLine(value);
         const draft = draftFor(selectedDate); draft[name] = input.value;
         draft.dirty = true;
+        editingDays.add(selectedDate);
         persistDrafts();
         if (!conflict) errorText = '';
         renderState();
+        fitFields();
+        if (caret !== undefined && input.setSelectionRange) {
+          const position = Math.min(input.value.length, caret);
+          input.setSelectionRange(position, position);
+        }
+      };
+      const insertText = text => {
+        const start = input.selectionStart ?? input.value.length;
+        const end = input.selectionEnd ?? start;
+        const prefix = input.value.slice(0, start);
+        updateText(prefix + text + input.value.slice(end), singleLine(prefix + text).length);
+      };
+      input.addEventListener('input', () => {
+        const caret = input.selectionStart == null ? undefined : singleLine(input.value.slice(0, input.selectionStart)).length;
+        updateText(input.value, caret);
+      });
+      input.addEventListener('beforeinput', event => {
+        if (!event.isComposing && ['insertParagraph', 'insertLineBreak'].includes(event.inputType)) {
+          event.preventDefault();
+          insertText(' ');
+        }
       });
       input.addEventListener('paste', event => {
         const pasted = event.clipboardData?.getData('text/plain');
         if (pasted == null) return;
         event.preventDefault();
-        const start = input.selectionStart ?? input.value.length;
-        const end = input.selectionEnd ?? start;
-        const prefix = input.value.slice(0, start);
-        const insertion = pasted.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
-        input.value = singleLine(prefix + insertion + input.value.slice(end));
-        const draft = draftFor(selectedDate); draft[name] = input.value; draft.dirty = true;
-        persistDrafts();
-        if (!conflict) errorText = '';
-        renderState();
-        const caret = Math.min(input.value.length, (prefix + insertion).length);
-        if (input.setSelectionRange) input.setSelectionRange(caret, caret);
+        insertText(pasted);
       });
       row.append(labelNode, input, counter); form.append(row);
     }
@@ -183,29 +218,98 @@
     form.addEventListener('submit', event => { event.preventDefault(); return saveDraft(); });
     const status = el('p', 'daily-growth-status'); status.setAttribute('role', 'status');
     const recovery = el('div', 'daily-growth-recovery');
-    root.append(header, subtitle, yesterday, form, status, recovery);
+    const reader = el('div', 'daily-growth-reader'); reader.hidden = true;
+    const readerKicker = el('p', 'daily-growth-reader-kicker');
+    const reflection = el('p', 'daily-growth-reflection');
+    const next = el('div', 'daily-growth-next');
+    const nextLabel = el('span', 'daily-growth-next-label');
+    const nextValue = el('p', 'daily-growth-next-value'); next.append(nextLabel, nextValue);
+    const edit = button('Edit', () => {
+      if (busy || loading) return;
+      editingDays.add(selectedDate);
+      tomorrowExpanded.set(selectedDate, Boolean(draftFor(selectedDate).nextStep));
+      showDraft(); fields.improved.input.focus();
+    });
+    edit.setAttribute('aria-label', 'Edit this reflection');
+    const readerBack = button('Back to today', () => selectDay(today()));
+    const readerActions = el('div', 'daily-growth-reader-actions'); readerActions.append(edit, readerBack);
+    reader.append(readerKicker, reflection, next, readerActions);
+    root.append(header, yesterday, form, reader, status, recovery);
+    // A late-loading web font can change wrapping without changing field width.
+    document.fonts?.ready?.then(fitFields);
+
+    function fitFields() {
+      if (!active || root.hidden || form.hidden) return;
+      for (const { input, row } of Object.values(fields)) {
+        // Hidden tabs have no usable layout. ResizeObserver fits them when shown.
+        if (row.hidden || !(input.clientWidth > 0)) continue;
+        input.style.height = 'auto';
+        const borders = Math.max(0, input.offsetHeight - input.clientHeight);
+        input.style.height = `${Math.ceil(input.scrollHeight + borders)}px`;
+      }
+    }
+    function watchSize() {
+      if (watchingSize) return;
+      watchingSize = true;
+      win.addEventListener?.('resize', fitFields);
+      if (typeof win.ResizeObserver === 'function') {
+        const widths = new Map();
+        resizeObserver = new win.ResizeObserver(changes => {
+          let changed = false;
+          for (const change of changes) {
+            const width = change.contentRect.width;
+            if (widths.get(change.target) !== width) { widths.set(change.target, width); changed = true; }
+          }
+          // Height changes from fitting must not start an observer loop.
+          if (changed) fitFields();
+        });
+        for (const { input } of Object.values(fields)) resizeObserver.observe(input);
+      }
+    }
 
     function renderState() {
       if (!selectedDate) return;
       const draft = draftFor(selectedDate), current = selectedDate === today();
-      date.textContent = `${current ? 'Today' : 'Editing'} · ${dateLabel(selectedDate)}`;
+      const saved = storedEntry(selectedDate);
+      const reading = Boolean(loaded && saved && !draft.dirty && !editingDays.has(selectedDate)
+        && !conflict && !busy && !errorText && !draftWarning);
+      form.hidden = reading; reader.hidden = !reading;
+      root.classList.toggle('is-reading', reading);
+      date.textContent = `${current ? 'Today' : reading ? 'Saved' : 'Editing'} · ${dateLabel(selectedDate)}`;
+      prompt.textContent = current ? 'What got a little better today?' : 'What got a little better that day?';
       fields.improved.label.textContent = current ? 'Today, I improved…' : 'That day, I improved…';
       fields.nextStep.label.textContent = current ? 'Tomorrow, one small step… (optional)' : 'The next day, one small step… (optional)';
       for (const [name, field] of Object.entries(fields)) {
         field.counter.textContent = `${Logic.textLength(draft[name])} / ${Logic.MAX_LENGTH}`;
-        field.input.disabled = busy || loading;
+        field.input.disabled = busy || loading || reading;
       }
       save.textContent = busy ? 'Saving…' : draft.revision !== null ? 'Save changes' : current ? 'Save today’s 1%' : 'Save this day’s 1%';
       save.disabled = busy || loading || !loaded || conflict || !draft.improved.trim();
       back.hidden = current; back.disabled = busy || loading;
+      readerBack.hidden = current; readerBack.disabled = busy || loading;
+      edit.disabled = busy || loading;
       past.disabled = busy || loading || !loaded;
+      const expanded = tomorrowExpanded.get(selectedDate) ?? Boolean(draft.nextStep);
+      tomorrowToggle.setAttribute('aria-expanded', String(expanded));
+      tomorrowToggle.disabled = busy || loading;
+      tomorrowToggle.textContent = expanded ? '− Hide the next step' : current ? '+ A small step for tomorrow' : '+ A small step for the next day';
+      fields.nextStep.row.hidden = !expanded;
+      readerKicker.textContent = current ? 'TODAY’S 1%' : 'THAT DAY’S 1%';
+      reflection.textContent = reading ? saved.improved : '';
+      next.hidden = !reading || !saved.nextStep;
+      nextLabel.textContent = current ? 'Tomorrow’s next step' : 'The next day’s step';
+      nextValue.textContent = reading ? saved.nextStep : '';
       const previousDate = new Date(`${selectedDate}T12:00:00Z`);
       previousDate.setUTCDate(previousDate.getUTCDate() - 1);
       const previous = storedEntry(previousDate.toISOString().slice(0, 10));
       yesterday.hidden = !previous?.nextStep;
-      yesterday.textContent = previous?.nextStep ? `${current ? 'Yesterday’s' : 'The previous day’s'} next step: ${previous.nextStep}` : '';
+      intentionLabel.textContent = current ? 'Today’s intention' : 'The intention for this day';
+      intentionValue.textContent = previous?.nextStep || '';
+      intentionSource.textContent = previous?.nextStep
+        ? current ? 'You set this yesterday.' : `You set this on ${dateLabel(previous.date)}.` : '';
       const message = errorText || (loading ? 'Loading your reflections…' : draft.dirty ? 'Not saved yet.' : draft.revision !== null ? 'Saved. You can edit this line anytime.' : 'Small counts. No essay needed.');
       status.textContent = [message, draftWarning].filter(Boolean).join(' ');
+      status.hidden = reading && !loading && !errorText && !draftWarning;
       status.classList.toggle('is-error', Boolean(errorText || draftWarning));
       recovery.replaceChildren();
       if (conflict) recovery.append(button('Load saved version (replaces draft)', () => refresh(true)));
@@ -215,12 +319,18 @@
       const draft = draftFor(selectedDate);
       for (const [name, field] of Object.entries(fields)) field.input.value = draft[name];
       renderState();
+      fitFields();
     }
-    function selectDay(day) {
+    function selectDay(day, startEditing = false) {
       if (busy || loading) return;
       selectedDate = day; errorText = ''; conflict = false;
+      if (startEditing) {
+        editingDays.add(day);
+        tomorrowExpanded.set(day, Boolean(draftFor(day).nextStep));
+      }
       persistDrafts();
-      closeHistory(); showDraft(); fields.improved.input.focus();
+      closeHistory(); showDraft();
+      if (form.hidden) edit.focus(); else fields.improved.input.focus();
     }
     function unauthorized(error) {
       if (error.status !== 401) return false;
@@ -235,7 +345,7 @@
         if (!active || epoch !== generation) return;
         entries = checked(Logic.validateEntries(result.entries));
         for (const [key, draft] of drafts) if (!draft.dirty) drafts.set(key, makeDraft(key));
-        if (replaceDraft) drafts.set(chosen, makeDraft(chosen));
+        if (replaceDraft) { drafts.set(chosen, makeDraft(chosen)); editingDays.add(chosen); }
         if (replaceDraft) persistDrafts();
         loaded = true;
         if (replaceDraft || !conflict) { errorText = ''; conflict = false; }
@@ -247,7 +357,7 @@
       }
     }
     async function saveDraft() {
-      if (!active || !loaded || busy || loading || conflict) return;
+      if (!active || !loaded || busy || loading || conflict || form.hidden) return;
       const chosen = selectedDate, draft = draftFor(chosen);
       const body = { improved: draft.improved, nextStep: draft.nextStep, timeZone: draft.timeZone, revision: draft.revision };
       const validation = Logic.validateSave(chosen, body, now());
@@ -261,6 +371,7 @@
         if (entry.date !== chosen) throw new Error('The saved day could not be verified. Your draft is still here.');
         entries = entries.filter(item => item.date !== chosen).concat(entry).sort((a, b) => b.date.localeCompare(a.date));
         drafts.set(chosen, makeDraft(chosen));
+        editingDays.delete(chosen);
         persistDrafts();
         toast('Your 1% is saved. Small counts.');
       } catch (error) {
@@ -270,7 +381,10 @@
         errorText = conflict ? 'This day changed elsewhere. Your draft is still here. Load the saved version before editing again.'
           : `Save not confirmed. Your draft is still here. ${error.message || 'Please try again.'}`;
       } finally {
-        if (active && epoch === generation) { busy = false; showDraft(); renderHistory(); }
+        if (active && epoch === generation) {
+          busy = false; showDraft(); renderHistory();
+          if (!reader.hidden) edit.focus();
+        }
       }
     }
     function closeHistory() {
@@ -298,7 +412,7 @@
       for (const entry of sorted.slice(0, historyLimit)) {
         const article = el('article', 'daily-growth-entry');
         const date = el('time', '', dateLabel(entry.date)); date.dateTime = entry.date;
-        const edit = button('Edit', () => selectDay(entry.date));
+        const edit = button('Edit', () => selectDay(entry.date, true));
         edit.setAttribute('aria-label', `Edit ${dateLabel(entry.date)}`);
         article.append(date, el('p', 'daily-growth-entry-improved', entry.improved));
         if (entry.nextStep) article.append(el('p', 'daily-growth-entry-next', `Next step: ${entry.nextStep}`));
@@ -310,6 +424,7 @@
     }
     async function open() {
       active = true; root.hidden = false;
+      watchSize();
       restoreDrafts();
       if (!selectedDate) { selectedDate = today(); lastToday = selectedDate; }
       if (!lastToday) lastToday = today();
@@ -318,13 +433,19 @@
     }
     function close() {
       active = false; generation++; loaded = false; loading = false; busy = false;
+      resizeObserver?.disconnect(); resizeObserver = null;
+      win.removeEventListener?.('resize', fitFields); watchingSize = false;
       entries = []; drafts.clear(); selectedDate = ''; lastToday = ''; errorText = ''; conflict = false;
+      editingDays.clear(); tomorrowExpanded.clear();
       restored = false; draftWarning = '';
       try { win.sessionStorage.removeItem(draftKey); }
       catch (_) { toast('This browser could not clear its unsaved reflection draft. Close the browser tab to clear this session.'); }
       closeHistory(); root.hidden = true;
+      root.classList.toggle('is-reading', false); reader.hidden = true;
+      reflection.textContent = ''; nextValue.textContent = '';
       for (const field of Object.values(fields)) { field.input.value = ''; field.counter.textContent = ''; }
-      yesterday.textContent = ''; date.textContent = ''; status.textContent = ''; recovery.replaceChildren();
+      intentionLabel.textContent = ''; intentionValue.textContent = ''; intentionSource.textContent = '';
+      yesterday.hidden = true; date.textContent = ''; status.textContent = ''; recovery.replaceChildren();
     }
     function tick() {
       if (!active) return;
