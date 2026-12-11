@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T05:41:52.667Z",
+  "generatedAt": "2026-12-11T05:56:11.259Z",
   "notes": [
     {
       "id": "DP037",
@@ -3826,6 +3826,19 @@
         "debugging"
       ],
       "code": "int candidate = d + c;\nif (!dist.count(nxt) || candidate < dist[nxt]) {\n    dist[nxt] = candidate;\n    pq.push({candidate, nxt});\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/sort-array-using-prefix-reversals-ii/"
+    },
+    {
+      "id": "dijkstra-return-on-target-pop",
+      "title": "Dijkstra: return when you pop the target, not when you push it",
+      "takeaway": "For one target and nonnegative edge costs, pop the cheapest entry, skip it if stale, then return its cost if it is the target. Pushing the target only means you have found a route; it does not prove it is the cheapest.",
+      "details": "Suppose start → target costs 10, while start → x and x → target each cost 1. You can push the target at 10 before expanding x. But the heap pops x at 1 first, so the target is improved to 2 and popped at 2. If a cheaper route were still possible at that pop, an unfinished state on it would have a smaller cost and would have been processed first. An already-sorted start returns 0 on its first pop; an unreachable target leaves the heap empty.",
+      "tags": [
+        "graphs",
+        "debugging"
+      ],
+      "code": "auto [d, v] = pq.top();\npq.pop();\nif (d > dist.at(v)) continue;  // outdated price\nif (v == fin) return d;        // cheapest price is final\n// Otherwise try the moves from v.",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/sort-array-using-prefix-reversals-ii/"
     }
