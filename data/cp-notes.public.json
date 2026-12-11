@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-10T11:27:41.782Z",
+  "generatedAt": "2026-12-11T04:47:40.317Z",
   "notes": [
     {
       "id": "DP037",
@@ -3788,6 +3788,19 @@
       "code": "unordered_map<int, int> parent, sz;\nfor (int x : nums) {\n    if (parent.count(x)) continue;\n    parent[x] = x;\n    sz[x] = 1;\n}",
       "language": "cpp",
       "sourceUrl": null
+    },
+    {
+      "id": "pancake-sort-shrinking-prefix",
+      "title": "Pancake sort: flip only the unsorted prefix",
+      "takeaway": "One number, len, marks the part of the roti stack still to sort. Find its largest element at index p. Flip the first p + 1 to bring it to the top, then the first len to put it at len − 1. Shrink len: every later flip leaves that sorted suffix alone.",
+      "details": "If the largest is already at len − 1, skip both flips; if it is at the front, skip the first flip. Finding the largest and flipping cost O(len) per round, so sorting in place takes O(n²) time and O(1) extra space. Classic pancake sort allows every prefix length and seeks a valid sequence, not necessarily the fewest or cheapest flips.",
+      "tags": [
+        "greedy",
+        "cpp"
+      ],
+      "code": "for (int len = int(nums.size()); len > 1; --len) {\n    int p = max_element(nums.begin(), nums.begin() + len) - nums.begin();\n    if (p == len - 1) continue;\n    if (p != 0) reverse(nums.begin(), nums.begin() + p + 1);\n    reverse(nums.begin(), nums.begin() + len);\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/pancake-sorting/"
     }
   ]
 }
