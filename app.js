@@ -2729,7 +2729,7 @@ function renderFrog() {
       ? `${cat.icon} ${todayFrog.task.title} · ${todayFrog.task.points} pts completed`
       : `${cat.icon} ${cat.label} · ${todayFrog.task.points} pts · do this first`;
   } else {
-    title.textContent = 'What is the one task you do not want to do today?';
+    title.textContent = 'What would make today 1% better?';
     detail.textContent = 'Choose it here, then get it done before the smaller tasks take over.';
   }
   copy.append(title, detail);
