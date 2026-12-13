@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-13T09:14:05.100Z",
+  "generatedAt": "2026-12-13T09:15:39.651Z",
   "notes": [
     {
       "id": "DP037",
@@ -3852,6 +3852,20 @@
         "math"
       ],
       "code": "int missed = std::min(c / 8, (a + c) / 12);  // c excludes Bob\nreturn 5 * missed;",
+      "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "cpp-append-without-copying-prefix",
+      "title": "C++ strings: append words without copying the whole answer",
+      "takeaway": "In a loop, res = res + x copies the growing prefix on every iteration; res += x appends to the existing string and reuses its capacity. Keeping the word in a variable x is fine.",
+      "details": "For N one-character appends, rebuilding copies 0 + 1 + … + (N−1) old characters: quadratic work, not quadratic peak memory. In contrast, res = res.substr(0, res.size()-1) on a nonempty string makes one new string containing all but the last character: linear time and temporary space if done once. To trim a known trailing space, use pop_back() on the nonempty string, or insert spaces only between words so there is nothing to trim.",
+      "tags": [
+        "cpp",
+        "strings",
+        "complexity"
+      ],
+      "code": "if (!res.empty()) res += ' ';  // separator before each word except the first\nres += x;",
       "language": "cpp",
       "sourceUrl": null
     }
