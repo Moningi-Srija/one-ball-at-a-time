@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T08:13:20.815Z",
+  "generatedAt": "2026-12-13T09:14:05.100Z",
   "notes": [
     {
       "id": "DP037",
@@ -3841,6 +3841,19 @@
       "code": "auto [d, v] = pq.top();\npq.pop();\nif (d > dist.at(v)) continue;  // outdated price\nif (v == fin) return d;        // cheapest price is final\n// Otherwise try the moves from v.",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/sort-array-using-prefix-reversals-ii/"
+    },
+    {
+      "id": "candy-count-full-bags-ahead",
+      "title": "Candy queues: count the full bags Bob misses",
+      "takeaway": "Once fewer than 4 adults remain, all remaining adults fit in the next bag. If a adults and c children are ahead of Bob, (a + c) / 12 counts the full bags he still misses, not the number of his bag.",
+      "details": "With 2 adults and 9 children ahead, Bob is the 12th person served: he gets candy now. With 2 adults and 10 children ahead, exactly 12 others take this bag, so he waits 5 minutes. For the original queues, b missed bags must fit both limits: 8*b ≤ c (children ahead) and 12*b ≤ a+c (everyone ahead). Use the smaller bound. The first bag opens at minute 0, so b missed bags mean 5*b minutes.",
+      "tags": [
+        "counting",
+        "math"
+      ],
+      "code": "int missed = std::min(c / 8, (a + c) / 12);  // c excludes Bob\nreturn 5 * missed;",
+      "language": "cpp",
+      "sourceUrl": null
     }
   ]
 }
