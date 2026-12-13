@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-13T09:15:39.651Z",
+  "generatedAt": "2026-12-13T10:38:49.744Z",
   "notes": [
     {
       "id": "DP037",
@@ -3866,6 +3866,58 @@
         "complexity"
       ],
       "code": "if (!res.empty()) res += ' ';  // separator before each word except the first\nres += x;",
+      "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "cpp-string-reserve-output-bound",
+      "title": "reserve makes room; it does not add characters",
+      "takeaway": "When the output length has a reasonable upper bound, reserve that capacity once before appending. The string stays the same length; it just has room to grow without repeatedly reallocating.",
+      "details": "For decryption, the output cannot be longer than the input because the keys disappear. An empty result still has size 0 after reserve, so append with +=; reserve does not make res[0] writable. It is optional, not a fix for repeatedly building a new string with res = res + word.",
+      "tags": [
+        "cpp",
+        "strings"
+      ],
+      "code": "std::string res;\nres.reserve(s.size());  // capacity >= s.size(); res.size() is still 0",
+      "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "cpp-parse-word-hash-key",
+      "title": "Read word#key directly into a string and an int",
+      "takeaway": "For a valid word#key token, getline(part, word, '#') stores the word and consumes the #. Then part >> key reads the following digits as an integer. No vector of split parts is needed.",
+      "details": "For bcd#27, the first read produces bcd and leaves 27 unread; the second produces the integer 27. The i in istringstream means input: it reads from a string. stringstream works too and also supports writing.",
+      "tags": [
+        "cpp",
+        "strings"
+      ],
+      "code": "std::istringstream part(token);\nstd::string word; int key;\nstd::getline(part, word, '#');\npart >> key;",
+      "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "cpp-stream-words-by-whitespace",
+      "title": "Read whitespace-separated words with in >> token",
+      "takeaway": "With the default stream settings, in >> token skips leading whitespace and reads up to the next whitespace. Use while (in >> token) when you want words, not empty fields.",
+      "details": "Spaces, tabs and newlines all separate words. In contrast, getline(in, token, ' ') stops at one literal space and can produce empty tokens between repeated spaces. The # in bcd#27 is not whitespace, so the whole token stays together.",
+      "tags": [
+        "cpp",
+        "strings"
+      ],
+      "code": "std::istringstream in(s);\nstd::string token;\nwhile (in >> token) { /* process one word#key */ }",
+      "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "cpp-ws-before-getline",
+      "title": "Use std::ws before getline when leading whitespace is disposable",
+      "takeaway": "std::ws is a standard stream manipulator, not a keyword. It consumes leading whitespace and stops before the next non-whitespace character. If the next character is already a letter, it consumes nothing.",
+      "details": "After reading an integer key, the space before the next word is still in the stream. getline would include that space; getline(in >> std::ws, word, '#') skips it first. Do not use ws when leading spaces or blank lines are meaningful.",
+      "tags": [
+        "cpp",
+        "strings"
+      ],
+      "code": "while (std::getline(in >> std::ws, word, '#')) {\n    in >> key;  // valid input: digits after each #\n}",
       "language": "cpp",
       "sourceUrl": null
     }
