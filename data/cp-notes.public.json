@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-13T10:38:49.744Z",
+  "generatedAt": "2026-12-13T18:12:31.805Z",
   "notes": [
     {
       "id": "DP037",
@@ -3918,6 +3918,20 @@
         "strings"
       ],
       "code": "while (std::getline(in >> std::ws, word, '#')) {\n    in >> key;  // valid input: digits after each #\n}",
+      "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "bitmask-enumerate-subsequences",
+      "title": "Enumerate subsequences: one bit per input position",
+      "takeaway": "Each mask is a set of positions to keep. Scan indices from left to right to build one subsequence in its original order. This enumerates choices, not permutations.",
+      "details": "For [4, 9, 3], binary 101 keeps positions 0 and 2, giving [4, 3], never [3, 4]. Start at mask 1 to exclude the empty choice, or 0 to include it. Equal values at different positions can produce the same sequence of values. The loop costs O(n · 2^n) time and O(n) extra space; use it for small brute-force tests, not n = 50. With a 64-bit unsigned long long, the shift requires n < 64.",
+      "tags": [
+        "bit-manipulation",
+        "cpp",
+        "testing"
+      ],
+      "code": "int n = static_cast<int>(nums.size());  // small n, less than 64\nfor (unsigned long long mask = 1; mask < (1ULL << n); ++mask) {\n    std::vector<int> picked;\n    for (int i = 0; i < n; ++i) {\n        if (mask & (1ULL << i)) picked.push_back(nums[i]);\n    }\n    // Check this subsequence.\n}",
       "language": "cpp",
       "sourceUrl": null
     }
