@@ -169,6 +169,12 @@ let winterArcSettings = WinterArc.defaultWinterArcSettings(new Date(), browserTi
 let goalCalendar = GoalCalendar.defaultGoalCalendarState(new Date(), browserTimeZone());
 let reminders = NotesToSelf.defaultReminders();
 let frog = null;   // today's deliberately chosen hardest/most important task
+let confirmedWidgetFrog = null; // only loaded or successfully saved frog data crosses the native bridge
+let confirmedWidgetFocusSession; // undefined means not loaded; null means no active Focus session
+let focusSessionRevision = 0; // prevents an older foreground read from undoing a timer action
+let androidWidgetReady = false;
+let androidWidgetEpoch = 0;
+let androidWidgetRefreshing = false;
 let expenses = []; // normalized expense records; PostgreSQL-backed outside the public demo
 let expenseLoadError = '';
 let focusSessions = []; // finished/cancelled focus records; PostgreSQL-backed outside the public demo
@@ -539,9 +545,26 @@ function saveGoalCalendar() {
     });
   return goalCalendarSaveQueue;
 }
+let frogSaveQueue = Promise.resolve();
+let frogSaveRevision = 0;
+let frogSavesPending = 0;
 function saveFrog() {
   if (DEMO_MODE) return persistDemoState();
-  apiPut('/api/frog', frog).catch(handleSaveError);
+  const snapshot = frog ? { ...frog, task: { ...frog.task } } : null;
+  const revision = ++frogSaveRevision;
+  const epoch = androidWidgetEpoch;
+  frogSavesPending++;
+  frogSaveQueue = frogSaveQueue.then(async () => {
+    if (epoch !== androidWidgetEpoch) return;
+    await apiPut('/api/frog', snapshot);
+    if (epoch === androidWidgetEpoch && revision === frogSaveRevision) {
+      confirmedWidgetFrog = snapshot;
+      publishAndroidWidgetSnapshot();
+    }
+  }).catch(error => {
+    if (epoch === androidWidgetEpoch) handleSaveError(error);
+  }).finally(() => { frogSavesPending--; });
+  return frogSaveQueue;
 }
 
 async function loadState() {
@@ -609,6 +632,7 @@ async function loadState() {
   const remindersValidation = NotesToSelf.validateReminders(state.reminders);
   reminders = remindersValidation.ok ? remindersValidation.value : NotesToSelf.defaultReminders();
   frog = state.frog || null;
+  confirmedWidgetFrog = frog ? { ...frog, task: { ...frog.task } } : null;
   if (DEMO_MODE) {
     const hadExpenses = Array.isArray(state.expenses);
     expenses = hadExpenses ? state.expenses : createDemoExpenses();
@@ -639,6 +663,7 @@ async function loadState() {
     focusSessions = loadedFocusSessions.filter(session => session.status !== 'running' && session.status !== 'paused');
     activeFocusSession = activeFocusSession ? syncFocusSession(activeFocusSession) : null;
     focusSessions = focusSessions.map(syncFocusSession);
+    if (!focusLoadError) confirmAndroidWidgetFocusSession(activeFocusSession, androidWidgetEpoch, { publish: false });
   }
 }
 
@@ -751,12 +776,12 @@ function timeLeftToday() {
 }
 
 // The Android wrapper exposes this single, origin-scoped message endpoint. Keep
-// its payload deliberately small: widgets need the score and countdown display
-// fields, never task titles, notes, authentication data, or the finished log.
-function buildAndroidWidgetSnapshot(now = new Date()) {
+// its payload deliberately small: only frog/current-task display fields, aggregate
+// score and countdown display fields; never notes, credentials or the task log.
+function buildAndroidWidgetSnapshot(now = new Date(), state = { log, targets, countdowns, frog: confirmedWidgetFrog, activeFocusSession: confirmedWidgetFocusSession }) {
   const start = startOfDay(now).getTime();
   const dayEndsAt = addDays(startOfDay(now), 1).getTime();
-  const todayTasks = log.filter(task => {
+  const todayTasks = (Array.isArray(state.log) ? state.log : []).filter(task => {
     const completedAt = Number(task?.completedAt);
     return Number.isFinite(completedAt) && completedAt >= start && completedAt < dayEndsAt;
   });
@@ -764,7 +789,7 @@ function buildAndroidWidgetSnapshot(now = new Date()) {
     const value = Number(task?.points);
     return total + (Number.isFinite(value) ? value : 0);
   }, 0);
-  const configuredTarget = Number(targets?.day);
+  const configuredTarget = Number(state.targets?.day);
   let timeZone = 'UTC';
   try {
     timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || timeZone;
@@ -773,7 +798,7 @@ function buildAndroidWidgetSnapshot(now = new Date()) {
   }
 
   const allowedStyles = new Set(['ball-ring', 'court-grid', 'clean-bar']);
-  const safeCountdowns = countdowns.slice(0, MAX_COUNTDOWNS).flatMap(countdown => {
+  const safeCountdowns = (Array.isArray(state.countdowns) ? state.countdowns : []).slice(0, MAX_COUNTDOWNS).flatMap(countdown => {
     const id = typeof countdown?.id === 'string' ? countdown.id.trim().slice(0, 160) : '';
     const title = typeof countdown?.title === 'string' ? countdown.title.trim().slice(0, 120) : '';
     const startAt = Number(countdown?.startAt);
@@ -795,7 +820,7 @@ function buildAndroidWidgetSnapshot(now = new Date()) {
   });
 
   return {
-    generatedAt: Date.now(),
+    generatedAt: now.getTime(),
     timeZone,
     today: {
       dateKey: localDateKey(now),
@@ -804,20 +829,96 @@ function buildAndroidWidgetSnapshot(now = new Date()) {
       completedCount: todayTasks.length,
       dayEndsAt
     },
-    countdowns: safeCountdowns
+    countdowns: safeCountdowns,
+    frog: androidFrogSnapshot(state.frog, now),
+    ...(state.activeFocusSession === undefined ? {} : { workingOn: androidWorkingTaskSnapshot(state.activeFocusSession, now) })
   };
 }
 
-function publishAndroidWidgetSnapshot() {
+function androidWidgetTaskTitle(value) {
+  if (typeof value !== 'string') return '';
+  return Array.from(value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').trim()).slice(0, 240).join('');
+}
+
+function androidFrogSnapshot(value, now = new Date()) {
+  if (!value || value.date !== localDateKey(now) || typeof value.task?.title !== 'string'
+    || typeof value.completed !== 'boolean') return null;
+  const title = androidWidgetTaskTitle(value.task.title);
+  return title ? { dateKey: value.date, title, completed: value.completed } : null;
+}
+
+function androidWorkingTaskSnapshot(session, now = new Date()) {
+  if (!session || !['running', 'paused'].includes(session.status) || session.endedAt != null) return null;
+  const startedAt = typeof session.startedAt === 'string' ? Date.parse(session.startedAt) : NaN;
+  if (!Number.isSafeInteger(startedAt) || startedAt <= 0 || startedAt > now.getTime() || startedAt > 253402300799000) return null;
+  const title = androidWidgetTaskTitle(session.label) || 'An honest focus session';
+  return { title, startedAt, paused: session.status === 'paused' };
+}
+
+function confirmAndroidWidgetFocusSession(session, epoch = androidWidgetEpoch, { publish = true } = {}) {
+  if (DEMO_MODE || epoch !== androidWidgetEpoch) return;
+  confirmedWidgetFocusSession = session ? { ...session } : null;
+  if (publish) publishAndroidWidgetSnapshot();
+}
+
+function publishAndroidWidgetSnapshot(state) {
+  if (DEMO_MODE || !androidWidgetReady) return;
   const bridge = window.oneBallWidget;
   if (!bridge || typeof bridge.postMessage !== 'function') return;
   try {
-    bridge.postMessage(JSON.stringify(buildAndroidWidgetSnapshot()));
+    bridge.postMessage(JSON.stringify(buildAndroidWidgetSnapshot(new Date(), state)));
   } catch (error) {
     // A bridge failure must never interrupt the website's normal save flow.
     console.warn('Could not refresh the Android Home Screen widget.', error);
   }
 }
+
+function clearAndroidWidgetSnapshot() {
+  androidWidgetReady = false;
+  androidWidgetEpoch++;
+  confirmedWidgetFrog = null;
+  confirmedWidgetFocusSession = undefined;
+  if (DEMO_MODE) return;
+  try { window.oneBallWidget?.postMessage(JSON.stringify({ type: 'clear' })); }
+  catch (error) { console.warn('Could not clear the Android widget snapshot.', error); }
+}
+
+async function refreshAndroidWidgetSnapshot() {
+  if (DEMO_MODE || !androidWidgetReady || androidWidgetRefreshing || frogSavesPending || focusTimerActionPending || document.hidden
+    || typeof window.oneBallWidget?.postMessage !== 'function') return;
+  const epoch = androidWidgetEpoch;
+  const revision = frogSaveRevision;
+  const focusRevision = focusSessionRevision;
+  androidWidgetRefreshing = true;
+  try {
+    // Use the existing authenticated read without overwriting local task/editor state.
+    const state = await apiGet('/api/state');
+    if (epoch !== androidWidgetEpoch || !androidWidgetReady || revision !== frogSaveRevision || frogSavesPending
+      || focusRevision !== focusSessionRevision || focusTimerActionPending) return;
+    if (!state || !Object.prototype.hasOwnProperty.call(state, 'frog')) return;
+    await refreshActiveFocusSession({ throwOnError: true, publishWidget: false });
+    if (epoch !== androidWidgetEpoch || !androidWidgetReady || revision !== frogSaveRevision || frogSavesPending
+      || focusRevision !== focusSessionRevision || focusTimerActionPending) return;
+    confirmedWidgetFrog = state.frog ? { ...state.frog, task: { ...state.frog.task } } : null;
+    frog = state.frog || null;
+    renderFrog();
+    publishAndroidWidgetSnapshot({ ...state, activeFocusSession: confirmedWidgetFocusSession });
+  } catch (error) {
+    if (epoch !== androidWidgetEpoch) return;
+    if (error.status === 401) showLogin('Your session expired. Sign in to refresh your widgets.');
+    else console.warn('The Android widget is showing its last synced data.', error);
+  } finally {
+    androidWidgetRefreshing = false;
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshAndroidWidgetSnapshot();
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted) refreshAndroidWidgetSnapshot();
+});
+window.addEventListener('oneball:foreground', refreshAndroidWidgetSnapshot);
 
 // Monday-start week. offset is in units of the given period, relative to now
 // (0 = current day/week/weekend/month, -1 = previous, +1 = next, etc.)
@@ -3940,8 +4041,9 @@ function renderFocusRoom() {
         <p class="focus-custom-error" id="focusCustomError" aria-live="polite" hidden></p>
         <div class="focus-fields">
           <label>What are you working on? <span class="hint">(optional)</span>
-            <input id="focusStartLabel" type="text" maxlength="120" list="focusTaskSuggestions" placeholder="e.g. Read the ticket and make one note">
+            <input id="focusStartLabel" type="text" maxlength="120" list="focusTaskSuggestions" placeholder="e.g. Read the ticket and make one note" aria-describedby="focusTaskGuidance">
             <datalist id="focusTaskSuggestions"></datalist>
+            <span class="hint" id="focusTaskGuidance">One task, one sitting. Split bundled goals into separate tasks.</span>
           </label>
           <label>Tag <span class="hint">(optional)</span>
             <select id="focusStartCategory"></select>
@@ -4218,6 +4320,8 @@ async function startFocusSession(event) {
     ? openFocusPictureInPicture({ session: previewSession, silent: true })
     : null;
   const button = document.getElementById('startFocusSession');
+  const widgetEpoch = androidWidgetEpoch;
+  const focusRevision = ++focusSessionRevision;
   focusActionPending = true;
   focusTimerActionPending = true;
   button.disabled = true;
@@ -4242,7 +4346,9 @@ async function startFocusSession(event) {
       const response = await apiPost('/api/focus-sessions/start', draft);
       session = response.session;
     }
+    if (widgetEpoch !== androidWidgetEpoch || focusRevision !== focusSessionRevision) return;
     activeFocusSession = syncFocusSession(session);
+    confirmAndroidWidgetFocusSession(activeFocusSession, widgetEpoch);
     focusPipPreviewSession = null;
     focusDraft.label = '';
     focusDraft.note = '';
@@ -4255,6 +4361,7 @@ async function startFocusSession(event) {
       });
     }
   } catch (error) {
+    if (widgetEpoch !== androidWidgetEpoch || focusRevision !== focusSessionRevision) return;
     if (error.status === 409) {
       let recovered = null;
       let recoveryError = null;
@@ -4263,6 +4370,7 @@ async function startFocusSession(event) {
       } catch (refreshError) {
         recoveryError = refreshError;
       }
+      if (widgetEpoch !== androidWidgetEpoch || focusRevision !== focusSessionRevision) return;
       focusPipPreviewSession = null;
       if (recovered) {
         showToast('A focus session was already active. I brought it back.');
@@ -4298,6 +4406,8 @@ async function runFocusAction(action, body) {
   if (!activeFocusSession || focusActionPending) return null;
   if (action === 'resume' && focusSound.enabled()) void focusSound.unlock().then(syncFocusSound);
   const sessionId = activeFocusSession.id;
+  const widgetEpoch = androidWidgetEpoch;
+  const focusRevision = ++focusSessionRevision;
   focusActionPending = true;
   focusTimerActionPending = true;
   syncFocusSound();
@@ -4332,6 +4442,7 @@ async function runFocusAction(action, body) {
       const response = await apiPost(`/api/focus-sessions/${encodeURIComponent(sessionId)}/${action}`, body);
       session = response.session;
     }
+    if (widgetEpoch !== androidWidgetEpoch || focusRevision !== focusSessionRevision) return null;
 
     if (action === 'finish' || action === 'cancel') {
       focusSessions = [syncFocusSession(session), ...focusSessions.filter(item => String(item.id) !== String(session.id))];
@@ -4341,11 +4452,13 @@ async function runFocusAction(action, body) {
     } else {
       activeFocusSession = syncFocusSession(session);
     }
+    confirmAndroidWidgetFocusSession(activeFocusSession, widgetEpoch);
     if (DEMO_MODE) persistDemoState();
     renderFocusRoom();
     renderFocusHistory();
     return session;
   } catch (error) {
+    if (widgetEpoch !== androidWidgetEpoch || focusRevision !== focusSessionRevision) return null;
     if (error.status === 401) showLogin('Your session expired. Log back in to continue this focus session.');
     else showToast(error.message || 'That focus update did not save. Check the connection and retry.');
     return null;
@@ -4444,24 +4557,33 @@ async function countFocusTowardLaptop(session, button = null) {
   }
 }
 
-async function refreshActiveFocusSession({ throwOnError = false } = {}) {
-  if (DEMO_MODE || focusLoadError) return activeFocusSession;
+async function refreshActiveFocusSession({ throwOnError = false, publishWidget = true } = {}) {
+  if (DEMO_MODE || (focusLoadError && !throwOnError)) return activeFocusSession;
+  const widgetEpoch = androidWidgetEpoch;
+  const focusRevision = focusSessionRevision;
   try {
     const response = await apiGet('/api/focus-sessions/active');
+    if (widgetEpoch !== androidWidgetEpoch || focusRevision !== focusSessionRevision) return activeFocusSession;
+    if (!response || !Object.prototype.hasOwnProperty.call(response, 'session')) throw new Error('Invalid active Focus response');
     const session = response.session || null;
+    const hadActiveSession = Boolean(activeFocusSession);
     if (session) {
       activeFocusSession = syncFocusSession(session);
     } else if (activeFocusSession) {
       const all = await apiGet('/api/focus-sessions');
+      if (widgetEpoch !== androidWidgetEpoch || focusRevision !== focusSessionRevision) return activeFocusSession;
       const rows = Array.isArray(all.sessions) ? all.sessions.map(syncFocusSession) : [];
       focusSessions = rows.filter(item => item.status !== 'running' && item.status !== 'paused');
       activeFocusSession = rows.find(item => item.status === 'running' || item.status === 'paused') || null;
     }
+    confirmAndroidWidgetFocusSession(activeFocusSession, widgetEpoch, { publish: publishWidget });
     if (!activeFocusSession) closeFocusPictureInPicture({ silent: true });
-    renderFocusRoom();
+    // Do not rebuild an untouched Start form while someone is drafting its task label.
+    if (hadActiveSession || activeFocusSession) renderFocusRoom();
     if (document.getElementById('tab-focus').classList.contains('active')) renderFocusHistory();
     return activeFocusSession;
   } catch (error) {
+    if (widgetEpoch !== androidWidgetEpoch || focusRevision !== focusSessionRevision) return activeFocusSession;
     if (error.status === 401) showLogin('Your session expired. Log back in to reconnect the focus timer.');
     if (throwOnError) throw error;
     return null;
@@ -5028,15 +5150,20 @@ document.getElementById('retryFocus').addEventListener('click', async event => {
   const button = event.currentTarget;
   button.disabled = true;
   button.textContent = 'Retrying…';
+  const widgetEpoch = androidWidgetEpoch;
+  const focusRevision = ++focusSessionRevision;
   try {
     const response = await apiGet('/api/focus-sessions');
+    if (widgetEpoch !== androidWidgetEpoch || focusRevision !== focusSessionRevision) return;
     const rows = Array.isArray(response.sessions) ? response.sessions.map(syncFocusSession) : [];
     activeFocusSession = rows.find(session => session.status === 'running' || session.status === 'paused') || null;
     focusSessions = rows.filter(session => session.status !== 'running' && session.status !== 'paused');
     focusLoadError = '';
+    confirmAndroidWidgetFocusSession(activeFocusSession, widgetEpoch);
     renderFocus();
     showToast('Focus sessions loaded.');
   } catch (error) {
+    if (widgetEpoch !== androidWidgetEpoch || focusRevision !== focusSessionRevision) return;
     if (error.status === 401) showLogin('Your session expired. Log back in to load focus sessions.');
     else {
       focusLoadError = 'Focus sessions still could not be loaded. Check the connection and retry.';
@@ -5078,7 +5205,9 @@ document.getElementById('focusCategoryFilter').addEventListener('change', event 
 });
 document.getElementById('openFocusFromAnalytics').addEventListener('click', () => document.querySelector('[data-tab="focus"]')?.click());
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && activeFocusSession) refreshActiveFocusSession();
+  // The Android foreground hook refreshes Focus and widget data together.
+  if (!document.hidden && activeFocusSession && !focusTimerActionPending
+    && typeof window.oneBallWidget?.postMessage !== 'function') refreshActiveFocusSession();
 });
 document.addEventListener('keydown', event => {
   const openBackdrop = [document.getElementById('focusFinishBackdrop'), document.getElementById('focusEditBackdrop')]
@@ -6715,6 +6844,7 @@ resetDemoButton.addEventListener('click', () => {
 });
 
 function showLogin(message) {
+  clearAndroidWidgetSnapshot();
   focusSoundAllowed = false;
   focusSound.stop();
   progressUI.close();
@@ -6791,6 +6921,7 @@ async function startApp() {
   renderDayClock();
 
   hideLogin();
+  androidWidgetReady = !DEMO_MODE;
   initializeFocusPipVideo();
   renderBoard();
   applyDeepLinkFromQuery();

@@ -3,6 +3,7 @@ package com.moningi.oneballatatime.widget
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -48,6 +49,59 @@ internal object WidgetText {
     return (((now - startAt).toDouble() / (targetAt - startAt)) * 100.0).toInt().coerceIn(0, 100)
   }
 
+  private fun sameLocalDay(dateKey: String, snapshotTimeZone: String, now: Long, currentTimeZone: String): Boolean {
+    val zone = runCatching { ZoneId.of(currentTimeZone) }.getOrDefault(ZoneId.systemDefault())
+    val snapshotZone = runCatching { ZoneId.of(snapshotTimeZone) }.getOrDefault(zone)
+    return snapshotZone.rules == zone.rules && Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toString() == dateKey
+  }
+
+  private fun isCurrentDaySnapshot(snapshot: WidgetSnapshot, now: Long, currentTimeZone: String): Boolean {
+    val today = snapshot.today ?: return false
+    return runCatching { ZoneId.of(snapshot.timeZone) }.isSuccess &&
+      sameLocalDay(today.dateKey, snapshot.timeZone, now, currentTimeZone) && now < today.dayEndsAt
+  }
+
+  /** A cached task must not masquerade as today's frog after midnight or a timezone change. */
+  fun frogStatus(
+    snapshot: WidgetSnapshot?,
+    now: Long = System.currentTimeMillis(),
+    currentTimeZone: String = ZoneId.systemDefault().id,
+  ): FrogStatus {
+    if (snapshot == null) return FrogStatus.SIGN_IN
+    if (!snapshot.frogSupported) return FrogStatus.NEEDS_SYNC
+    val today = snapshot.today ?: return FrogStatus.NEEDS_SYNC
+    if (!isCurrentDaySnapshot(snapshot, now, currentTimeZone)) {
+      return FrogStatus.NEW_DAY
+    }
+    val frog = snapshot.frog ?: return FrogStatus.NOT_SET
+    if (frog.dateKey != today.dateKey) return FrogStatus.NEEDS_SYNC
+    return if (frog.completed) FrogStatus.COMPLETED else FrogStatus.READY
+  }
+
+  /** The task can span days, but the snapshot must have been confirmed on the current local day. */
+  fun workingOnStatus(
+    snapshot: WidgetSnapshot?,
+    now: Long = System.currentTimeMillis(),
+    currentTimeZone: String = ZoneId.systemDefault().id,
+  ): WorkingOnStatus {
+    if (snapshot == null) return WorkingOnStatus.SIGN_IN
+    if (!snapshot.workingOnSupported || !isCurrentDaySnapshot(snapshot, now, currentTimeZone)) {
+      return WorkingOnStatus.NEEDS_SYNC
+    }
+    val today = snapshot.today ?: return WorkingOnStatus.NEEDS_SYNC
+    if (!sameLocalDay(today.dateKey, snapshot.timeZone, snapshot.generatedAt, currentTimeZone)) {
+      return WorkingOnStatus.NEEDS_SYNC
+    }
+    val workingOn = snapshot.workingOn ?: return WorkingOnStatus.NOT_STARTED
+    return if (workingOn.paused) WorkingOnStatus.PAUSED else WorkingOnStatus.WORKING
+  }
+
+  fun lastSynced(epochMillis: Long, timeZone: String): String =
+    "Synced ${targetDate(epochMillis, timeZone)}"
+
+  fun taskDate(dateKey: String, locale: Locale = Locale.getDefault()): String =
+    DateTimeFormatter.ofPattern("d MMM", locale).format(LocalDate.parse(dateKey))
+
   /** Never label yesterday's cached score as today's while the app is closed overnight. */
   fun forCurrentDay(
     today: TodaySnapshot,
@@ -56,12 +110,10 @@ internal object WidgetText {
     currentTimeZone: String = ZoneId.systemDefault().id,
   ): TodaySnapshot {
     val zone = runCatching { ZoneId.of(currentTimeZone) }.getOrDefault(ZoneId.systemDefault())
-    val snapshotZone = runCatching { ZoneId.of(snapshotTimeZone) }.getOrDefault(zone)
     val instant = Instant.ofEpochMilli(now)
     val current = instant.atZone(zone)
     val dateKey = current.toLocalDate().toString()
-    val sameDayRules = snapshotZone.rules == zone.rules
-    if (sameDayRules && today.dateKey == dateKey) return today
+    if (sameLocalDay(today.dateKey, snapshotTimeZone, now, currentTimeZone)) return today
     val nextDayStart = current.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
     return today.copy(
       dateKey = dateKey,

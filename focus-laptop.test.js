@@ -64,6 +64,8 @@ function setup({ saved = session(), save, importSession, statuses = {} } = {}) {
     document, URL, HTMLElement: class {}, setTimeout: callback => callback(),
     DEMO_MODE: false, activeFocusSession: session({ status: 'running' }), focusSessions: [],
     focusActionPending: false, focusPipPreviewSession: null, focusReturnElement: null,
+    androidWidgetEpoch: 0, focusSessionRevision: 0,
+    confirmAndroidWidgetFocusSession() {},
     focusView: { category: 'all' }, FOCUS_LEVELS: {},
     CATEGORIES: [{ id: 'empire_building', icon: '👑', label: 'Future Builder' }],
     apiPost: async (url, body) => {

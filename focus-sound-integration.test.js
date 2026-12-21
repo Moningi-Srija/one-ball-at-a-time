@@ -85,6 +85,9 @@ function setup({ demo = false, enabled = true, supported = true, save } = {}) {
     activeFocusDisplay: () => ({ label: 'Time remaining', value: '24:29', caption: '', progress: 0.02, elapsed: 31, reached: false }),
     showToast: value => calls.push({ type: 'toast', value }),
     progressUI: { close() {} }, laptopUI: { close() {} }, dailyGrowthUI: { close() {} },
+    clearAndroidWidgetSnapshot() {},
+    androidWidgetEpoch: 0, focusSessionRevision: 0,
+    confirmAndroidWidgetFocusSession() {},
     sessionNotice: element(), loginScreen: element(), appRoot: element(), pinInput: element(),
     setTimeout: callback => callback(),
     apiPost: async (url, body) => {

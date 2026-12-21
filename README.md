@@ -38,7 +38,7 @@ The normal root URL (`/`) remains the owner's PIN-protected, database-backed app
 - Includes a PostgreSQL-backed expense tracker with exact paise storage, editable/deletable daily entries, Food/Clothes/Transport/Trips/Outings/Home & Rent/Buying Peace/Miscellaneous categories, and Day/Week/Month/All Time analysis.
 - Lets you select a point on an all-time chart and jump to that day's log.
 - Installs as a standalone Progressive Web App from a supported phone or desktop browser.
-- Includes a personal Android wrapper and configurable Home Screen widget for today's score or a saved countdown.
+- Includes a personal Android wrapper and configurable Home Screen widget for your current Focus task, today's frog, today's score, or a saved countdown.
 - Persists a private deployment in PostgreSQL and protects it with a server-side session.
 
 ## Choose how to use it
@@ -98,12 +98,22 @@ After installing:
 
 1. Open **One Ball at a Time** and sign in once.
 2. Long-press the Android Home Screen, choose **Widgets**, then choose **One Ball at a Time**.
-3. Pick today's score or one saved countdown, plus Pink notebook, Pink plaid, or Clean paper.
-4. Add multiple copies if you want today's score and several countdowns visible together. Long-press a placed widget and choose **Reconfigure** to change it.
+3. Pick **Working on now** (your active Focus timer), **Today’s frog**, today's score, or one saved countdown, plus Pink notebook, Pink plaid, or Clean paper.
+4. Add multiple copies if you want your current work, frog, score, and countdowns visible together. Long-press a placed widget and choose **Reconfigure** to change it.
 
 On Android 8.0–8.1, the launcher does not expose the newer Reconfigure action; remove and add that widget again to choose something different.
 
-The WebView bridge is restricted to the production origin. It copies only a small widget snapshot—aggregate points, daily target, completed count, day end, and countdown display fields—into private on-device storage. It never copies the PIN, session cookie, task names, task notes, or finished log. The widget refreshes immediately while the Android app is open; because it intentionally has no background login credential, server-side changes sync after the app is opened again.
+The frog widget shows the selected task in a full-width card, marks it done when completed, and opens the Board when tapped. If no frog is chosen, it invites you to choose one. When the widget refreshes after a day or time-zone change, it stops displaying a cached previous-day frog as today's task. Android controls periodic widget refresh timing, so this is not a second-by-second midnight alarm.
+
+**Working on now** follows the label of your active Focus session—not a Top 5 task or a guessed activity. It distinguishes running and paused sessions, clears when you finish or discard the session, and opens Focus when tapped. An unnamed session uses the same neutral label as the app. It shows the reminder **“One task, one sitting.”** The Board and task add/edit form also encourage splitting bundled goals into smaller, finishable tasks; this is guidance, not automatic editing of your task names. The widget shows a last-sync time, not a live second-by-second timer.
+
+The WebView bridge is restricted to the production origin and private root page. It copies only a small widget snapshot—aggregate points, daily target, completed count, day end, countdown display fields, the chosen frog's date/title/completion status, and the active Focus session's label/start time/paused status—into private on-device storage. **Your chosen frog and active Focus task labels are visible on the Home Screen.** It never copies the PIN, session cookie, task/session notes, other task titles, or finished log. Snapshot data is excluded from Android backups and is cleared when the app shows its sign-in screen; widget preferences remain intact.
+
+Local frog edits and Focus actions sync to the widget after a successful save. Returning to the foreground refreshes widget data through the existing authenticated state and active-session reads, without replacing unsaved task-editor fields. There is no background login credential or polling while the app is closed: changes from another device reach the widget when this Android app is opened/foregrounded with a working connection. The footer shows the last-sync time; a refresh failure retains the last confirmed snapshot rather than displaying an unsaved change. After a day/time-zone change, the current-work widget requests a fresh sync instead of calling an old snapshot current work.
+
+Native widget changes require installing a rebuilt APK **and** deploying the matching website bridge changes. Updating only the website does not update an installed APK; editing local files does not deploy the website. Older snapshots remain compatible with existing widget modes; a new task widget asks you to open the updated app/site when its data is not available yet.
+
+Validation: run `npm test` at the repository root, then `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` in `android/`. Launcher layout and tap behavior should also be checked on an Android device or emulator, especially at narrow sizes and large font settings.
 
 This project currently produces a personal debug APK. A public Play Store release still needs release signing, store assets/policy forms, and a multi-user authentication design if other people will use the hosted private mode.
 

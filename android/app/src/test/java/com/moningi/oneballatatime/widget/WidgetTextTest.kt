@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 import java.time.Instant
+import java.util.Locale
 
 class WidgetTextTest {
   @Test
@@ -61,4 +62,87 @@ class WidgetTextTest {
     assertEquals(0, rolled.completedCount)
     assertEquals(25.0, rolled.target, 0.0)
   }
+
+  @Test
+  fun frogStatus_coversReadyCompletedEmptyLegacyAndSignedOut() {
+    val now = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli()
+    val snapshot = frogSnapshot()
+    assertEquals(FrogStatus.READY, WidgetText.frogStatus(snapshot, now, "Asia/Kolkata"))
+    assertEquals(FrogStatus.COMPLETED, WidgetText.frogStatus(snapshot.copy(frog = snapshot.frog!!.copy(completed = true)), now, "Asia/Kolkata"))
+    assertEquals(FrogStatus.NOT_SET, WidgetText.frogStatus(snapshot.copy(frog = null), now, "Asia/Kolkata"))
+    assertEquals(FrogStatus.NEEDS_SYNC, WidgetText.frogStatus(snapshot.copy(frog = null, frogSupported = false), now, "Asia/Kolkata"))
+    assertEquals(FrogStatus.SIGN_IN, WidgetText.frogStatus(null, now, "Asia/Kolkata"))
+  }
+
+  @Test
+  fun frogStatus_neverShowsYesterdayOrAnotherTimezoneAsTodaysTask() {
+    val snapshot = frogSnapshot()
+    val midnight = Instant.parse("2026-09-19T18:30:00Z").toEpochMilli()
+    assertEquals(FrogStatus.READY, WidgetText.frogStatus(snapshot, midnight - 1, "Asia/Kolkata"))
+    assertEquals(FrogStatus.NEW_DAY, WidgetText.frogStatus(snapshot, midnight, "Asia/Kolkata"))
+    val daytime = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli()
+    assertEquals(FrogStatus.NEW_DAY, WidgetText.frogStatus(snapshot, daytime, "America/New_York"))
+    assertEquals(FrogStatus.NEEDS_SYNC, WidgetText.frogStatus(snapshot.copy(frog = snapshot.frog!!.copy(dateKey = "2026-09-18")), daytime, "Asia/Kolkata"))
+    assertEquals(FrogStatus.NEW_DAY, WidgetText.frogStatus(snapshot.copy(timeZone = "not-a-zone"), daytime, "Asia/Kolkata"))
+  }
+
+  @Test
+  fun frogStatus_respectsDayEndEvenWithMatchingDateAndEquivalentZoneNames() {
+    val now = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli()
+    val snapshot = frogSnapshot()
+    assertEquals(FrogStatus.READY, WidgetText.frogStatus(snapshot, now, "Asia/Calcutta"))
+    assertEquals(FrogStatus.NEW_DAY, WidgetText.frogStatus(snapshot.copy(today = snapshot.today!!.copy(dayEndsAt = now)), now, "Asia/Kolkata"))
+  }
+
+  @Test
+  fun taskDate_explicitlyDatesTheTaskUntilTheNextLauncherRefresh() {
+    assertEquals("19 Sep", WidgetText.taskDate("2026-09-19", Locale.US))
+    assertEquals("1 Jan", WidgetText.taskDate("2027-01-01", Locale.US))
+  }
+
+  @Test
+  fun workingOnStatus_coversRunningPausedEmptyUnknownAndSignedOut() {
+    val now = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli()
+    val snapshot = workingOnSnapshot()
+    assertEquals(WorkingOnStatus.WORKING, WidgetText.workingOnStatus(snapshot, now, "Asia/Kolkata"))
+    assertEquals(WorkingOnStatus.PAUSED, WidgetText.workingOnStatus(snapshot.copy(workingOn = snapshot.workingOn!!.copy(paused = true)), now, "Asia/Kolkata"))
+    assertEquals(WorkingOnStatus.NOT_STARTED, WidgetText.workingOnStatus(snapshot.copy(workingOn = null), now, "Asia/Kolkata"))
+    assertEquals(WorkingOnStatus.NEEDS_SYNC, WidgetText.workingOnStatus(snapshot.copy(workingOnSupported = false), now, "Asia/Kolkata"))
+    assertEquals(WorkingOnStatus.SIGN_IN, WidgetText.workingOnStatus(null, now, "Asia/Kolkata"))
+  }
+
+  @Test
+  fun workingOnStatus_requiresCurrentSnapshotButAllowsSessionStartedYesterday() {
+    val now = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli()
+    val yesterday = Instant.parse("2026-09-18T06:00:00Z").toEpochMilli()
+    val snapshot = workingOnSnapshot()
+    assertEquals(WorkingOnStatus.WORKING, WidgetText.workingOnStatus(snapshot.copy(workingOn = snapshot.workingOn!!.copy(startedAt = yesterday)), now, "Asia/Kolkata"))
+    assertEquals(WorkingOnStatus.NEEDS_SYNC, WidgetText.workingOnStatus(snapshot.copy(generatedAt = yesterday), now, "Asia/Kolkata"))
+    assertEquals(WorkingOnStatus.NEEDS_SYNC, WidgetText.workingOnStatus(snapshot.copy(today = snapshot.today!!.copy(dateKey = "2026-09-18")), now, "Asia/Kolkata"))
+    assertEquals(WorkingOnStatus.NEEDS_SYNC, WidgetText.workingOnStatus(snapshot.copy(today = null), now, "Asia/Kolkata"))
+    assertEquals(WorkingOnStatus.NEEDS_SYNC, WidgetText.workingOnStatus(snapshot, Instant.parse("2026-09-19T18:30:00Z").toEpochMilli(), "Asia/Kolkata"))
+  }
+
+  @Test
+  fun workingOnStatus_requiresRefreshAfterTimezoneChange() {
+    val now = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli()
+    val snapshot = workingOnSnapshot()
+    assertEquals(WorkingOnStatus.WORKING, WidgetText.workingOnStatus(snapshot, now, "Asia/Calcutta"))
+    assertEquals(WorkingOnStatus.NEEDS_SYNC, WidgetText.workingOnStatus(snapshot, now, "America/New_York"))
+    assertEquals(WorkingOnStatus.NEEDS_SYNC, WidgetText.workingOnStatus(snapshot.copy(timeZone = "not-a-zone"), now, "Asia/Kolkata"))
+  }
+
+  private fun workingOnSnapshot(): WidgetSnapshot = frogSnapshot().copy(
+    workingOn = WorkingOnSnapshot("Understand one example", Instant.parse("2026-09-19T05:50:00Z").toEpochMilli(), false),
+    workingOnSupported = true,
+  )
+
+  private fun frogSnapshot(): WidgetSnapshot = WidgetSnapshot(
+    generatedAt = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli(),
+    timeZone = "Asia/Kolkata",
+    today = TodaySnapshot("2026-09-19", 6.5, 25.0, 4, Instant.parse("2026-09-19T18:30:00Z").toEpochMilli()),
+    countdowns = emptyList(),
+    frog = FrogSnapshot("2026-09-19", "Try one problem", false),
+    frogSupported = true,
+  )
 }

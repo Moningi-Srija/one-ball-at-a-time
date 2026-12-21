@@ -83,7 +83,7 @@ class WidgetConfigActivity : Activity() {
         content.addView(label("Choose your Home Screen view", 28f, INK, Typeface.BOLD).withMargins(top = 8))
         content.addView(
             label(
-                "You can add this widget more than once—one for today and another for a trip, interview, or anything you’re looking forward to.",
+                "Keep one task in sight. You can add more copies for your frog, daily score or a countdown, too.",
                 16f,
                 MUTED,
             ).withMargins(top = 10, bottom = 24),
@@ -94,8 +94,12 @@ class WidgetConfigActivity : Activity() {
             orientation = RadioGroup.VERTICAL
             setPadding(0, dp(6), 0, dp(10))
         }
+        val workingOnChoice = radio("✍️  Working on now")
+        choices.addView(workingOnChoice)
         val todayChoice = radio("💗  Today’s score")
         choices.addView(todayChoice)
+        val frogChoice = radio("🐸  Today’s frog")
+        choices.addView(frogChoice)
 
         snapshot?.countdowns
             ?.sortedWith(compareBy<CountdownSnapshot> { it.targetAt < System.currentTimeMillis() }.thenBy { it.targetAt })
@@ -109,10 +113,11 @@ class WidgetConfigActivity : Activity() {
             .firstOrNull { it.value == saved.countdownId }
             ?.key
         choices.check(
-            if (saved.mode == WidgetMode.COUNTDOWN && selectedCountdownView != null) {
-                selectedCountdownView
-            } else {
-                todayChoice.id
+            when {
+                saved.mode == WidgetMode.WORKING_ON -> workingOnChoice.id
+                saved.mode == WidgetMode.FROG -> frogChoice.id
+                saved.mode == WidgetMode.COUNTDOWN && selectedCountdownView != null -> selectedCountdownView
+                else -> todayChoice.id
             },
         )
         content.addView(choices)
@@ -120,7 +125,7 @@ class WidgetConfigActivity : Activity() {
         if (snapshot == null) {
             content.addView(
                 label(
-                    "Open the app and sign in once to sync your private score and countdowns. Your PIN and task notes never enter the widget snapshot.",
+                    "Open the app and sign in once to sync your task, frog, score and countdowns. Your PIN and task notes never enter the widget snapshot.",
                     14f,
                     MUTED,
                 ).card().withMargins(bottom = 20),
@@ -133,6 +138,12 @@ class WidgetConfigActivity : Activity() {
                 setOnClickListener { startActivity(Intent(this@WidgetConfigActivity, MainActivity::class.java)) }
             })
         }
+
+        content.addView(label(
+            "Working on now shows the task in your active Focus timer, including when it is paused. Keep it small enough for one sitting. Task and frog titles are visible on your Home Screen; changes sync when you open the app, not continuously in the background.",
+            14f,
+            MUTED,
+        ).withMargins(top = 14, bottom = 6))
 
         content.addView(label("PAPER STYLE", 12f, PINK, Typeface.BOLD).withMargins(top = 18, bottom = 6))
         val themes = Spinner(this).apply {
@@ -160,6 +171,11 @@ class WidgetConfigActivity : Activity() {
             setPadding(0, dp(10), 0, dp(12))
         }
         content.addView(hideTitle)
+        fun updateTitleOption() {
+            hideTitle.visibility = if (countdownChoiceByViewId.containsKey(choices.checkedRadioButtonId)) View.VISIBLE else View.GONE
+        }
+        choices.setOnCheckedChangeListener { _, _ -> updateTitleOption() }
+        updateTitleOption()
 
         val addButton = Button(this).apply {
             text = getString(R.string.widget_config_add)
@@ -179,7 +195,12 @@ class WidgetConfigActivity : Activity() {
                     this@WidgetConfigActivity,
                     appWidgetId,
                     WidgetConfiguration(
-                        mode = if (countdownId == null) WidgetMode.TODAY else WidgetMode.COUNTDOWN,
+                        mode = when {
+                            choices.checkedRadioButtonId == workingOnChoice.id -> WidgetMode.WORKING_ON
+                            choices.checkedRadioButtonId == frogChoice.id -> WidgetMode.FROG
+                            countdownId != null -> WidgetMode.COUNTDOWN
+                            else -> WidgetMode.TODAY
+                        },
                         countdownId = countdownId,
                         theme = theme,
                         hideCountdownTitle = hideTitle.isChecked,

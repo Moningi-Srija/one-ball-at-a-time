@@ -131,6 +131,7 @@
         <button class="slot-lock-toggle" id="careerSlotToggle" type="button">🔒 Quant Dev</button>
       </div>
     </div>
+    <p class="task-size-reminder"><strong>One task, one sitting.</strong> If it bundles several goals, split it into smaller tasks.</p>
     <p class="slot-settings-status" id="slotSettingsStatus" role="status"></p>
     <div class="board-grid" id="board"></div>
 
@@ -933,8 +934,9 @@
   <div class="modal">
     <h3 id="modalTitle">Add a Task</h3>
     <label>Title
-      <input type="text" id="taskTitle" placeholder="e.g. LeetCode contest practice" maxlength="80">
+      <input type="text" id="taskTitle" placeholder="e.g. LeetCode contest practice" maxlength="80" aria-describedby="taskTitleGuidance">
     </label>
+    <p class="task-title-guidance" id="taskTitleGuidance">Keep it finishable in one sitting. Split bundled goals into separate tasks.</p>
     <label>Note <span class="hint">(optional)</span>
       <textarea id="taskNote" rows="3" maxlength="500" placeholder="Context, steps, links, or what ‘done’ means…"></textarea>
     </label>

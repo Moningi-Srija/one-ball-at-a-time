@@ -99,6 +99,22 @@ class MainActivity : ComponentActivity() {
         webView.loadUrl(urlForIntent(intent))
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!::webView.isInitialized || webViewDestroyed) return
+        webView.onResume()
+        val page = webView.url?.toUri() ?: return
+        if (isAllowedAppUrl(page) && page.path == "/") {
+            // The web app owns authenticated fetching and save/race guards.
+            webView.evaluateJavascript("window.dispatchEvent(new Event('oneball:foreground'));", null)
+        }
+    }
+
+    override fun onPause() {
+        if (::webView.isInitialized && !webViewDestroyed) webView.onPause()
+        super.onPause()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         if (!webViewDestroyed) webView.saveState(outState)
         super.onSaveInstanceState(outState)
@@ -126,7 +142,12 @@ class MainActivity : ComponentActivity() {
             val sourcePage = sourceView.url?.toUri() ?: return@addWebMessageListener
             if (!isAllowedAppUrl(sourcePage) || sourcePage.path != "/") return@addWebMessageListener
             val data = message.data ?: return@addWebMessageListener
-            if (WidgetStore.saveSnapshot(applicationContext, data)) {
+            val changed = if (WidgetStore.isClearMessage(data)) {
+                WidgetStore.clearSnapshot(applicationContext)
+            } else {
+                WidgetStore.saveSnapshot(applicationContext, data)
+            }
+            if (changed) {
                 OneBallWidgetProvider.updateAll(applicationContext)
             }
         }
@@ -134,7 +155,7 @@ class MainActivity : ComponentActivity() {
 
     private fun urlForIntent(intent: Intent): String {
         val requestedTab = intent.getStringExtra(EXTRA_TAB)
-            ?.takeIf { it == "board" || it == "countdowns" }
+            ?.takeIf { it == "board" || it == "countdowns" || it == "focus" }
         val countdownId = intent.getStringExtra(EXTRA_COUNTDOWN_ID)
             ?.take(80)
             ?.takeIf { requestedTab == "countdowns" }

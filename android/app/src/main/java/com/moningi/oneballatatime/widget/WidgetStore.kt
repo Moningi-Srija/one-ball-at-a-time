@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 import java.util.Locale
 
 /** SharedPreferences-backed storage for the widget's sanitized foreground snapshot. */
@@ -20,6 +21,7 @@ object WidgetStore {
   private const val MAX_SNAPSHOT_CHARS = 131_072
   private const val MAX_ID_LENGTH = 100
   private const val MAX_TITLE_LENGTH = 120
+  private const val MAX_TASK_TITLE_LENGTH = 240
   private const val MAX_EMOJI_LENGTH = 32
   private const val MAX_TIME_ZONE_LENGTH = 80
   private const val MAX_DATE_KEY_LENGTH = 32
@@ -32,7 +34,7 @@ object WidgetStore {
    * Parses and stores a sanitized widget-only snapshot.
    *
    * Returning false leaves the last valid snapshot intact. Unknown JSON fields (including notes,
-   * credentials, and task data) are ignored and are never copied into SharedPreferences.
+   * credentials, and task data other than the selected titles/start/pause state) are never persisted.
    */
   fun saveSnapshot(context: Context, rawJson: String): Boolean {
     val parsed = parseSnapshot(rawJson) ?: return false
@@ -43,6 +45,14 @@ object WidgetStore {
     val raw = preferences(context).getString(KEY_SNAPSHOT, null) ?: return null
     return parseSnapshot(raw)
   }
+
+  /** Clear private display data on session expiry without removing placed widget settings. */
+  fun clearSnapshot(context: Context): Boolean = preferences(context).edit().remove(KEY_SNAPSHOT).commit()
+
+  internal fun isClearMessage(rawJson: String): Boolean = rawJson.length <= 128 && runCatching {
+    val json = JSONObject(rawJson)
+    json.length() == 1 && json.opt("type") == "clear"
+  }.getOrDefault(false)
 
   fun saveConfiguration(context: Context, appWidgetId: Int, configuration: WidgetConfiguration) {
     preferences(context)
@@ -92,10 +102,42 @@ object WidgetStore {
           timeZone = timeZone,
           today = today,
           countdowns = countdowns,
+          frog = if (root.has("frog") && !root.isNull("frog")) {
+            parseFrog(root.optJSONObject("frog") ?: error("Invalid frog snapshot"))
+          } else null,
+          frogSupported = root.has("frog"),
+          workingOn = if (root.has("workingOn") && !root.isNull("workingOn")) {
+            parseWorkingOn(root.optJSONObject("workingOn") ?: error("Invalid current task snapshot"), generatedAt)
+          } else null,
+          workingOnSupported = root.has("workingOn"),
         )
       }
       .getOrNull()
     }
+
+  private fun parseFrog(json: JSONObject): FrogSnapshot {
+    val day = json.opt("dateKey") as? String ?: error("Missing frog day")
+    if (!dateKey.matches(day)) error("Invalid frog day")
+    LocalDate.parse(day)
+    val title = parseTaskTitle(json)
+    val completed = json.opt("completed") as? Boolean ?: error("Invalid frog completion")
+    return FrogSnapshot(day, title, completed)
+  }
+
+  private fun parseWorkingOn(json: JSONObject, generatedAt: Long): WorkingOnSnapshot {
+    val title = parseTaskTitle(json)
+    val startedAt = (json.opt("startedAt") as? Number)?.toDouble() ?: error("Missing task start")
+    if (!startedAt.isFinite() || startedAt <= 0 || startedAt > generatedAt ||
+      startedAt > MAX_EPOCH_MILLIS || startedAt != startedAt.toLong().toDouble()) error("Invalid task start")
+    val paused = json.opt("paused") as? Boolean ?: error("Missing focus pause state")
+    return WorkingOnSnapshot(title, startedAt.toLong(), paused)
+  }
+
+  private fun parseTaskTitle(json: JSONObject): String {
+    val title = (json.opt("title") as? String)?.trim() ?: error("Missing task title")
+    if (title.isBlank() || title.codePointCount(0, title.length) > MAX_TASK_TITLE_LENGTH) error("Invalid task title")
+    return title
+  }
 
   private fun parseToday(json: JSONObject): TodaySnapshot? {
     val parsedDateKey = json.optString("dateKey", "").trim().take(MAX_DATE_KEY_LENGTH)
@@ -140,7 +182,7 @@ object WidgetStore {
     return parsed
   }
 
-  private fun serializeSnapshot(snapshot: WidgetSnapshot): String =
+  internal fun serializeSnapshot(snapshot: WidgetSnapshot): String =
     JSONObject()
       .put("generatedAt", snapshot.generatedAt)
       .put("timeZone", snapshot.timeZone)
@@ -172,6 +214,18 @@ object WidgetStore {
           }
         },
       )
+      .also { root ->
+        if (snapshot.frogSupported) {
+          root.put("frog", snapshot.frog?.let {
+            JSONObject().put("dateKey", it.dateKey).put("title", it.title).put("completed", it.completed)
+          } ?: JSONObject.NULL)
+        }
+        if (snapshot.workingOnSupported) {
+          root.put("workingOn", snapshot.workingOn?.let {
+            JSONObject().put("title", it.title).put("startedAt", it.startedAt).put("paused", it.paused)
+          } ?: JSONObject.NULL)
+        }
+      }
       .toString()
 
   private fun JSONObject.safeEpoch(name: String, fallback: Long): Long =

@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Today’s score or a countdown, right on your Home Screen</string>
+    <string name="widget_description">Your current task, frog, score or countdown, right on your Home Screen</string>
+    <string name="widget_task_eyebrow">WORKING ON NOW</string>
+    <string name="widget_task_preview_title">Work through one practice problem</string>
+    <string name="widget_task_preview_subtitle">One task, one sitting.</string>
+    <string name="widget_task_preview_footer">Syncs when you open the app</string>
     <string name="widget_name">One Ball at a Time</string>
     <string name="widget_preview_eyebrow">COUNTDOWN COURT</string>
     <string name="widget_preview_emoji">🎯</string>

@@ -19,15 +19,26 @@ internal object WidgetRenderer {
   fun render(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int): RemoteViews {
     val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
     val isWide = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) >= WIDE_BREAKPOINT_DP
+    val configuration = WidgetStore.readConfiguration(context, appWidgetId)
+    val taskMode = configuration.mode == WidgetMode.FROG || configuration.mode == WidgetMode.WORKING_ON
     val views =
       RemoteViews(
         context.packageName,
-        if (isWide) R.layout.widget_one_ball_wide else R.layout.widget_one_ball_compact,
+        when {
+          taskMode -> R.layout.widget_one_ball_task
+          isWide -> R.layout.widget_one_ball_wide
+          else -> R.layout.widget_one_ball_compact
+        },
       )
-    val configuration = WidgetStore.readConfiguration(context, appWidgetId)
     applyTheme(views, configuration.theme)
 
     val snapshot = WidgetStore.readSnapshot(context)
+    if (taskMode) {
+      if (configuration.mode == WidgetMode.FROG) renderFrog(views, snapshot) else renderWorkingOn(views, snapshot)
+      setOpenIntent(context, views, appWidgetId,
+        if (configuration.mode == WidgetMode.WORKING_ON) DESTINATION_FOCUS else DESTINATION_BOARD, null)
+      return views
+    }
     if (snapshot == null) {
       renderEmpty(views)
       setOpenIntent(context, views, appWidgetId, DESTINATION_BOARD, null)
@@ -53,6 +64,65 @@ internal object WidgetRenderer {
       setOpenIntent(context, views, appWidgetId, DESTINATION_BOARD, null)
     }
     return views
+  }
+
+  private fun renderFrog(views: RemoteViews, snapshot: WidgetSnapshot?) {
+    val status = WidgetText.frogStatus(snapshot)
+    val task = snapshot?.frog
+    val title = when (status) {
+      FrogStatus.READY, FrogStatus.COMPLETED -> task!!.title
+      FrogStatus.SIGN_IN -> "Your frog belongs here"
+      FrogStatus.NEEDS_SYNC -> "Open the app to sync your frog"
+      FrogStatus.NEW_DAY -> "A fresh day, a fresh focus"
+      FrogStatus.NOT_SET -> "What would make today 1% better?"
+    }
+    val subtitle = when (status) {
+      FrogStatus.READY -> "One meaningful win · tap to open"
+      FrogStatus.COMPLETED -> "✓ Finished · well done"
+      FrogStatus.SIGN_IN -> "Tap to open the app and sign in"
+      FrogStatus.NEEDS_SYNC, FrogStatus.NEW_DAY -> "Tap to refresh from your board"
+      FrogStatus.NOT_SET -> "Tap to choose today’s frog"
+    }
+    // Launchers may delay periodic callbacks: date the cached task instead of claiming "today".
+    val eyebrow = when (status) {
+      FrogStatus.READY, FrogStatus.COMPLETED -> "🐸  YOUR FROG · ${WidgetText.taskDate(task!!.dateKey)}"
+      else -> "🐸  YOUR FROG"
+    }
+    renderTaskContent(views, snapshot, eyebrow, title, subtitle)
+  }
+
+  private fun renderWorkingOn(views: RemoteViews, snapshot: WidgetSnapshot?) {
+    val status = WidgetText.workingOnStatus(snapshot)
+    val title = when (status) {
+      WorkingOnStatus.WORKING, WorkingOnStatus.PAUSED -> snapshot!!.workingOn!!.title
+      WorkingOnStatus.SIGN_IN -> "Open the app and sign in"
+      WorkingOnStatus.NEEDS_SYNC -> "Open the app to refresh your task"
+      WorkingOnStatus.NOT_STARTED -> "Start one small task in Focus"
+    }
+    val eyebrow = when (status) {
+      WorkingOnStatus.WORKING -> "WORKING ON NOW · ${WidgetText.taskDate(snapshot!!.today!!.dateKey)}"
+      WorkingOnStatus.PAUSED -> "FOCUS PAUSED · ${WidgetText.taskDate(snapshot!!.today!!.dateKey)}"
+      else -> "WORKING ON NOW"
+    }
+    renderTaskContent(views, snapshot, eyebrow, title, "One task, one sitting.")
+  }
+
+  private fun renderTaskContent(
+    views: RemoteViews,
+    snapshot: WidgetSnapshot?,
+    eyebrow: String,
+    title: String,
+    subtitle: String,
+  ) {
+    views.setTextViewText(R.id.widget_eyebrow, eyebrow)
+    views.setTextViewText(R.id.widget_headline, title)
+    views.setTextViewText(R.id.widget_subtitle, subtitle)
+    views.setTextViewText(
+      R.id.widget_footer,
+      snapshot?.let { WidgetText.lastSynced(it.generatedAt, java.time.ZoneId.systemDefault().id) }
+        ?: "Syncs when you open the app",
+    )
+    views.setContentDescription(R.id.widget_root, "$eyebrow. $title. $subtitle")
   }
 
   private fun renderToday(views: RemoteViews, today: TodaySnapshot, isWide: Boolean) {
@@ -195,6 +265,7 @@ internal object WidgetRenderer {
   private fun parseColor(value: String): Int = runCatching { value.toColorInt() }.getOrDefault(DEFAULT_ACCENT)
 
   const val DESTINATION_BOARD = "board"
+  const val DESTINATION_FOCUS = "focus"
   const val DESTINATION_COUNTDOWNS = "countdowns"
   private const val ACTION_OPEN_FROM_WIDGET = "com.moningi.oneballatatime.OPEN_FROM_WIDGET"
   private const val DEFAULT_ACCENT = 0xFFD43F73.toInt()

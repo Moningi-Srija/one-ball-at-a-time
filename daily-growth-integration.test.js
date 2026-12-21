@@ -97,6 +97,7 @@ test('logout closes private check-ins and the shared day clock forwards a midnig
   const node = { style: {}, classList: { add() {}, remove() {} }, focus() {}, parentElement: { setAttribute() {} } };
   const context = vm.createContext({
     focusSoundAllowed: true, focusSound: { stop() {} },
+    clearAndroidWidgetSnapshot() {},
     progressUI: { close() {} }, laptopUI: { close() {} },
     dailyGrowthUI: { close: () => calls.push('close'), tick: () => calls.push('tick') },
     sessionNotice: node, loginScreen: node, appRoot: node, pinInput: node,
