@@ -174,6 +174,8 @@ let confirmedWidgetFocusSession; // undefined means not loaded; null means no ac
 let confirmedWidgetDailyIntention; // only the saved plan for today, never the reflection or draft
 let confirmedWidgetTopFive; // loaded or successfully saved active tasks, with their own sync time
 let confirmedWidgetProgress, confirmedWidgetNotes, confirmedWidgetStudy, confirmedWidgetFocusToday;
+let confirmedWidgetExpenses;
+let expenseSavesPending = 0;
 let widgetCollectionsRevision = 0;
 let goalCalendarSavesPending = 0;
 let focusSessionRevision = 0; // prevents an older foreground read from undoing a timer action
@@ -629,6 +631,7 @@ async function loadState() {
     state = await apiGet('/api/state');
     try {
       expensePayload = await apiGet('/api/expenses');
+      if (!Array.isArray(expensePayload?.expenses)) throw new Error('Invalid expense response');
       expenseLoadError = '';
     } catch (error) {
       if (error.status === 401) throw error;
@@ -693,6 +696,7 @@ async function loadState() {
     if (!hadExpenses || !hadFocusSessions || repairedFocusHistory || !winterArcValidation.ok || !goalCalendarValidation.ok || !remindersValidation.ok) persistDemoState();
   } else {
     expenses = Array.isArray(expensePayload?.expenses) ? expensePayload.expenses : [];
+    if (!expenseLoadError) confirmAndroidWidgetExpenses();
     const loadedFocusSessions = Array.isArray(focusPayload?.sessions) ? focusPayload.sessions : [];
     activeFocusSession = loadedFocusSessions.find(session => session.status === 'running' || session.status === 'paused') || null;
     focusSessions = loadedFocusSessions.filter(session => session.status !== 'running' && session.status !== 'paused');
@@ -881,6 +885,7 @@ function androidWidgetCollections(now = new Date()) {
   if (confirmedWidgetNotes) result.philNotes = confirmedWidgetNotes;
   if (confirmedWidgetStudy?.dateKey === localDateKey(now)) result.studyPlan = confirmedWidgetStudy;
   if (confirmedWidgetFocusToday?.dateKey === localDateKey(now)) result.focusToday = confirmedWidgetFocusToday;
+  if (confirmedWidgetExpenses) result.expenses = confirmedWidgetExpenses;
   return result;
 }
 
@@ -898,12 +903,24 @@ function confirmAndroidWidgetFocusTotals(epoch = androidWidgetEpoch) {
   confirmedWidgetFocusToday = window.WidgetCollections.focus(focusSessions, localDateKey(), focusSecondsForSaving, focusSessionDateKey);
 }
 
+function androidExpenseTotals(records, now = new Date()) {
+  const ranges = Object.fromEntries(['day', 'week', 'month'].map(period => [period,
+    getRange(period, 0).map(instant => localDateKey(new Date(instant)))]));
+  return window.WidgetCollections.expenses(records, localDateKey(now), ranges, expensePaise, now);
+}
+
+function confirmAndroidWidgetExpenses(epoch = androidWidgetEpoch) {
+  if (DEMO_MODE || epoch !== androidWidgetEpoch || expenseLoadError) return;
+  const value = androidExpenseTotals(expenses);
+  if (value) confirmedWidgetExpenses = value;
+}
+
 async function refreshAndroidWidgetCollections(state, epoch = androidWidgetEpoch, revision = widgetCollectionsRevision) {
   const focusRevision = focusSessionRevision;
-  const results = await Promise.allSettled([apiGet('/api/progress'), apiGet('/api/focus-sessions')]);
+  const results = await Promise.allSettled([apiGet('/api/progress'), apiGet('/api/focus-sessions'), apiGet('/api/expenses')]);
   if (epoch !== androidWidgetEpoch || !androidWidgetReady || revision !== widgetCollectionsRevision
     || focusRevision !== focusSessionRevision || reminderSaving || goalCalendarSavesPending || focusTimerActionPending
-    || deletingFocusSessionIds.size) return;
+    || deletingFocusSessionIds.size || expenseSavesPending || deletingExpenseIds.size) return;
   if (results.some(result => result.status === 'rejected' && result.reason?.status === 401)) {
     showLogin('Your session expired. Sign in to refresh your widgets.'); return;
   }
@@ -918,6 +935,15 @@ async function refreshAndroidWidgetCollections(state, epoch = androidWidgetEpoch
   if (results[1].status === 'fulfilled') {
     const value = window.WidgetCollections.focus(results[1].value?.sessions, localDateKey(), focusSecondsForSaving, focusSessionDateKey);
     if (value) confirmedWidgetFocusToday = value;
+  }
+  if (results[2].status === 'fulfilled') {
+    const value = androidExpenseTotals(results[2].value?.expenses);
+    if (value) {
+      confirmedWidgetExpenses = value;
+      // Keep the saved ledger current for the next add/edit/delete. Form fields stay untouched.
+      expenses = results[2].value.expenses;
+      expenseLoadError = '';
+    }
   }
 }
 
@@ -993,6 +1019,7 @@ function clearAndroidWidgetSnapshot() {
   confirmedWidgetDailyIntention = undefined;
   confirmedWidgetTopFive = undefined;
   confirmedWidgetProgress = confirmedWidgetNotes = confirmedWidgetStudy = confirmedWidgetFocusToday = undefined;
+  confirmedWidgetExpenses = undefined;
   widgetCollectionsRevision++;
   if (DEMO_MODE) return;
   try { window.oneBallWidget?.postMessage(JSON.stringify({ type: 'clear' })); }
@@ -1192,6 +1219,9 @@ function applyDeepLinkFromQuery() {
   if (!tabButton) return;
   if (requestedTab === 'focus' && params.get('period') === 'day') {
     focusView.period = 'day'; focusView.offset = 0; focusView.category = 'all';
+  }
+  if (requestedTab === 'expenses' && ['day', 'week', 'month', 'all'].includes(params.get('period'))) {
+    expenseView.period = params.get('period'); expenseView.offset = 0; expenseView.category = 'all';
   }
   tabButton.click();
 
@@ -6535,6 +6565,7 @@ function validateExpenseDraft() {
 
 async function saveExpenseDraft(event) {
   event.preventDefault();
+  if (expenseSavesPending) return;
   const result = validateExpenseDraft();
   if (result.error) {
     expenseFormError.textContent = result.error;
@@ -6542,6 +6573,9 @@ async function saveExpenseDraft(event) {
   }
   const wasEditing = Boolean(editingExpenseId);
   const id = editingExpenseId;
+  const widgetEpoch = androidWidgetEpoch;
+  expenseSavesPending++;
+  widgetCollectionsRevision++;
   saveExpenseButton.disabled = true;
   saveExpenseButton.textContent = 'Saving…';
   expenseFormError.textContent = '';
@@ -6563,10 +6597,14 @@ async function saveExpenseDraft(event) {
       const response = wasEditing
         ? await apiPut(`/api/expenses/${encodeURIComponent(id)}`, result.value)
         : await apiPost('/api/expenses', result.value);
+      if (widgetEpoch !== androidWidgetEpoch) return;
       saved = response.expense;
       if (wasEditing) expenses = expenses.map(item => item.id === id ? saved : item);
       else expenses.push(saved);
     }
+    widgetCollectionsRevision++;
+    confirmAndroidWidgetExpenses(widgetEpoch);
+    publishAndroidWidgetSnapshot();
     saveExpenseButton.disabled = false;
     closeExpenseModal({ restoreFocus: false });
     renderExpenses();
@@ -6576,12 +6614,15 @@ async function saveExpenseDraft(event) {
     focusTarget?.focus({ preventScroll: true });
     showToast(wasEditing ? 'Expense updated.' : 'Expense logged.');
   } catch (error) {
+    if (widgetEpoch !== androidWidgetEpoch) return;
     saveExpenseButton.disabled = false;
     saveExpenseButton.textContent = wasEditing ? 'Save changes' : 'Save expense';
     expenseFormError.textContent = error.status === 401
       ? 'Your session expired. Log in again, then press Save once more.'
       : (error.message || 'Could not save this expense. Try again.');
     if (error.status === 401) showLogin('Your session expired. Log back in to save this expense.');
+  } finally {
+    expenseSavesPending--;
   }
 }
 
@@ -6593,6 +6634,8 @@ async function deleteExpense(id, button = null) {
   const category = expenseCategoryById(expense.category);
   if (!window.confirm(`Delete ${formatExpenseMoney(expensePaise(expense))} for ${category.label} on ${expense.date}?`)) return;
   deletingExpenseIds.add(key);
+  const widgetEpoch = androidWidgetEpoch;
+  widgetCollectionsRevision++;
   if (button) {
     button.disabled = true;
     button.textContent = 'Deleting…';
@@ -6605,7 +6648,11 @@ async function deleteExpense(id, button = null) {
         if (error.status !== 404) throw error;
       }
     }
+    if (widgetEpoch !== androidWidgetEpoch) return;
     expenses = expenses.filter(item => String(item.id) !== String(expense.id));
+    widgetCollectionsRevision++;
+    confirmAndroidWidgetExpenses(widgetEpoch);
+    publishAndroidWidgetSnapshot();
     if (DEMO_MODE) persistDemoState();
     renderExpenses();
     const heading = document.getElementById('expenseLedgerTitle');
@@ -6615,6 +6662,7 @@ async function deleteExpense(id, button = null) {
     }
     showToast('Expense deleted. Your totals and charts are updated.');
   } catch (error) {
+    if (widgetEpoch !== androidWidgetEpoch) return;
     if (error.status === 401) {
       showLogin('Your session expired. Log back in, then delete this expense again.');
     } else {
@@ -6632,15 +6680,22 @@ async function deleteExpense(id, button = null) {
 document.getElementById('addExpense').addEventListener('click', () => openExpenseModal());
 document.getElementById('retryExpenses').addEventListener('click', async event => {
   const button = event.currentTarget;
+  const widgetEpoch = androidWidgetEpoch;
+  const revision = widgetCollectionsRevision;
   button.disabled = true;
   button.textContent = 'Retrying…';
   try {
     const payload = await apiGet('/api/expenses');
+    if (!Array.isArray(payload?.expenses)) throw new Error('Invalid expense response');
+    if (widgetEpoch !== androidWidgetEpoch || revision !== widgetCollectionsRevision || expenseSavesPending || deletingExpenseIds.size) return;
     expenses = Array.isArray(payload.expenses) ? payload.expenses : [];
     expenseLoadError = '';
+    confirmAndroidWidgetExpenses(widgetEpoch);
+    publishAndroidWidgetSnapshot();
     renderExpenses();
     showToast('Expenses loaded.');
   } catch (error) {
+    if (widgetEpoch !== androidWidgetEpoch) return;
     if (error.status === 401) {
       showLogin('Your session expired. Log back in to load expenses.');
     } else {

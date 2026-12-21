@@ -136,6 +136,7 @@ object WidgetStore {
           philNotes = root.optionalObject("philNotes")?.let { WidgetCollectionCodec.notes(it, generatedAt) },
           studyPlan = root.optionalObject("studyPlan")?.let { WidgetCollectionCodec.study(it, generatedAt) },
           focusToday = root.optionalObject("focusToday")?.let { WidgetCollectionCodec.focus(it, generatedAt) },
+          expenses = root.optionalObject("expenses")?.let { WidgetCollectionCodec.expenses(it, generatedAt) },
         )
       }
       .getOrNull()

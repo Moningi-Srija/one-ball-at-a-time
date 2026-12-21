@@ -55,5 +55,23 @@
     if (!Number.isSafeInteger(seconds)) return undefined;
     return { syncedAt: now.getTime(), dateKey, seconds, count };
   }
-  return { progress, notes, study, focus };
+  function expenses(records, dateKey, ranges, toPaise, now = new Date()) {
+    if (!Array.isArray(records)) return undefined;
+    const totals = Object.fromEntries(['day', 'week', 'month', 'all'].map(period => [period, { paise: 0, count: 0 }]));
+    for (const record of records) {
+      if (!record || typeof record.amount !== 'number' || !Number.isFinite(record.amount) || record.amount <= 0
+        || !/^\d{4}-\d{2}-\d{2}$/.test(record.date)
+        || !Number.isFinite(Date.parse(`${record.date}T00:00:00Z`))
+        || new Date(`${record.date}T00:00:00Z`).toISOString().slice(0, 10) !== record.date) return undefined;
+      const paise = toPaise(record);
+      if (!Number.isSafeInteger(paise) || paise <= 0) return undefined;
+      for (const period of Object.keys(totals)) {
+        if (period !== 'all' && !(record.date >= ranges[period][0] && record.date < ranges[period][1])) continue;
+        totals[period].paise += paise; totals[period].count++;
+        if (!Number.isSafeInteger(totals[period].paise)) return undefined;
+      }
+    }
+    return { syncedAt: now.getTime(), dateKey, ...totals };
+  }
+  return { progress, notes, study, focus, expenses };
 }));

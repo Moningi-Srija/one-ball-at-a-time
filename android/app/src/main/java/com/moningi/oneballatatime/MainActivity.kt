@@ -155,13 +155,19 @@ class MainActivity : ComponentActivity() {
 
     private fun urlForIntent(intent: Intent): String {
         val requestedTab = intent.getStringExtra(EXTRA_TAB)
-            ?.takeIf { it in setOf("board", "countdowns", "focus", "progress", "notes", "goal-calendar", "focus-today") }
+            ?.takeIf { it in setOf("board", "countdowns", "focus", "progress", "notes", "goal-calendar", "focus-today",
+                "expenses-day", "expenses-week", "expenses-month", "expenses-all") }
         val countdownId = intent.getStringExtra(EXTRA_COUNTDOWN_ID)
             ?.take(80)
             ?.takeIf { requestedTab == "countdowns" }
 
         return APP_URL.toUri().buildUpon().apply {
-            requestedTab?.let { appendQueryParameter("tab", if (it == "focus-today") "focus" else it) }
+            requestedTab?.let { appendQueryParameter("tab", when {
+                it == "focus-today" -> "focus"
+                it.startsWith("expenses-") -> "expenses"
+                else -> it
+            }) }
+            if (requestedTab?.startsWith("expenses-") == true) appendQueryParameter("period", requestedTab.removePrefix("expenses-"))
             countdownId?.let { appendQueryParameter("countdown", it) }
             if (requestedTab == "focus-today") appendQueryParameter("period", "day")
             if (requestedTab == "goal-calendar") appendQueryParameter("day", "today")

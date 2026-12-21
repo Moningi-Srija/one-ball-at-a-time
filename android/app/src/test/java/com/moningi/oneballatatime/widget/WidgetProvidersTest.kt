@@ -21,6 +21,10 @@ class WidgetProvidersTest {
       PhilNotesWidgetProvider::class.java,
       StudyPlanWidgetProvider::class.java,
       FocusTodayWidgetProvider::class.java,
+      ExpenseDayWidgetProvider::class.java,
+      ExpenseWeekWidgetProvider::class.java,
+      ExpenseMonthWidgetProvider::class.java,
+      ExpenseAllWidgetProvider::class.java,
     ), WidgetProviders.providerClasses)
     for (provider in WidgetProviders.providerClasses) {
       assertTrue(WidgetProviders.isKnownProvider(provider.name))
@@ -43,6 +47,10 @@ class WidgetProvidersTest {
       PhilNotesWidgetProvider::class.java to WidgetMode.PHIL_NOTES,
       StudyPlanWidgetProvider::class.java to WidgetMode.STUDY_PLAN,
       FocusTodayWidgetProvider::class.java to WidgetMode.FOCUS_TODAY,
+      ExpenseDayWidgetProvider::class.java to WidgetMode.EXPENSE_DAY,
+      ExpenseWeekWidgetProvider::class.java to WidgetMode.EXPENSE_WEEK,
+      ExpenseMonthWidgetProvider::class.java to WidgetMode.EXPENSE_MONTH,
+      ExpenseAllWidgetProvider::class.java to WidgetMode.EXPENSE_ALL,
     )) {
       val fixed = WidgetProviders.fixedModeFor(provider.name)
       assertEquals(expectedMode, fixed)

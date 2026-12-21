@@ -21,9 +21,10 @@ const entries = [
   ['PhilNotesWidgetProvider', 'widget_phil_notes_name', 'widget_phil_notes_info'],
   ['StudyPlanWidgetProvider', 'widget_study_name', 'widget_study_info'],
   ['FocusTodayWidgetProvider', 'widget_focus_today_name', 'widget_focus_today_info'],
+  ...['Day', 'Week', 'Month', 'All'].map(period => [`Expense${period}WidgetProvider`, `widget_expense_${period.toLowerCase()}_name`, `widget_expense_${period.toLowerCase()}_info`]),
 ];
 
-test('all eleven widget entries have distinct labels, registered providers and packaged previews', () => {
+test('all fifteen widget entries have distinct labels, registered providers and packaged previews', () => {
   assert.equal(receivers.length, entries.length);
   const strings = read('res/values/widget_strings.xml');
   const labels = new Set();
@@ -51,7 +52,7 @@ test('all eleven widget entries have distinct labels, registered providers and p
 });
 
 test('task, score and frog picker entries need no configuration screen; countdown selection is required', () => {
-  for (const name of ['focus', 'life', 'frog', 'intention', 'top_five', 'phil_notes', 'study', 'focus_today']) {
+  for (const name of ['focus', 'life', 'frog', 'intention', 'top_five', 'phil_notes', 'study', 'focus_today', 'expense_day', 'expense_week', 'expense_month', 'expense_all']) {
     assert.doesNotMatch(read(`res/xml/widget_${name}_info.xml`), /android:configure=/);
   }
   const countdown = read('res/xml/widget_countdown_info.xml');
@@ -112,4 +113,19 @@ test('Next note stays within its registered widget provider and daily widgets li
   const activity = read('java/com/moningi/oneballatatime/MainActivity.kt');
   assert.match(activity, /requestedTab == "focus-today"\) appendQueryParameter\("period", "day"\)/);
   assert.match(activity, /requestedTab == "goal-calendar"\) appendQueryParameter\("day", "today"\)/);
+});
+
+test('four expense widgets have compact resizable layouts and period-specific ledger taps', () => {
+  for (const period of ['day', 'week', 'month', 'all']) {
+    const xml = read(`res/xml/widget_expense_${period}_info.xml`);
+    assert.match(xml, /android:targetCellWidth="2"/);
+    assert.match(xml, /android:targetCellHeight="2"/);
+    assert.match(xml, /android:resizeMode="horizontal\|vertical"/);
+    assert.doesNotMatch(xml, /android:configure=/);
+  }
+  assert.match(kotlin('WidgetRenderer'), /setOpenIntent\(context, views, appWidgetId, "expenses-\$expensePeriod", null\)/);
+  assert.match(kotlin('WidgetRenderer'), /expensePeriod == "all" \|\| WidgetText.isCurrentCollectionDay/);
+  const activity = read('java/com/moningi/oneballatatime/MainActivity.kt');
+  assert.match(activity, /it.startsWith\("expenses-"\) -> "expenses"/);
+  assert.match(activity, /appendQueryParameter\("period", requestedTab.removePrefix\("expenses-"\)\)/);
 });

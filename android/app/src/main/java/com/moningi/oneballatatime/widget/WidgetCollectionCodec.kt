@@ -76,6 +76,21 @@ internal object WidgetCollectionCodec {
   fun focus(json: JSONObject, generatedAt: Long) = FocusTodaySnapshot(syncedAt(json, generatedAt), date(json),
     integer(json, "seconds", 0, 1_000_000_000_000), integer(json, "count", 0, 1_000_000).toInt())
 
+  fun expenses(json: JSONObject, generatedAt: Long): ExpenseTotalsSnapshot {
+    fun total(key: String): ExpensePeriodSnapshot {
+      val value = json.optJSONObject(key) ?: error("Missing expense total")
+      val paise = integer(value, "paise", 0, 9_007_199_254_740_991)
+      val count = integer(value, "count", 0, 1_000_000).toInt()
+      if ((count == 0) != (paise == 0L)) error("Inconsistent expense total")
+      return ExpensePeriodSnapshot(paise, count)
+    }
+    val result = ExpenseTotalsSnapshot(syncedAt(json, generatedAt), date(json), total("day"), total("week"), total("month"), total("all"))
+    for (part in listOf(result.day, result.week, result.month)) {
+      if (part.paise > result.all.paise || part.count > result.all.count) error("Invalid expense period")
+    }
+    return result
+  }
+
   fun write(snapshot: WidgetSnapshot, root: JSONObject) {
     snapshot.progress?.let { collection ->
       root.put("progress", JSONObject().put("syncedAt", collection.syncedAt).put("items", JSONArray().also { array ->
@@ -96,6 +111,14 @@ internal object WidgetCollectionCodec {
     }
     snapshot.focusToday?.let {
       root.put("focusToday", JSONObject().put("syncedAt", it.syncedAt).put("dateKey", it.dateKey).put("seconds", it.seconds).put("count", it.count))
+    }
+    snapshot.expenses?.let { totals ->
+      val json = JSONObject().put("syncedAt", totals.syncedAt).put("dateKey", totals.dateKey)
+      for (period in listOf("day", "week", "month", "all")) {
+        val value = totals.period(period)
+        json.put(period, JSONObject().put("paise", value.paise).put("count", value.count))
+      }
+      root.put("expenses", json)
     }
   }
 }

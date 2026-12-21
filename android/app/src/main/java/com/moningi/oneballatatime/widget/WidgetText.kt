@@ -111,6 +111,18 @@ internal object WidgetText {
     return if (minutes < 60) "${minutes}m" else "${minutes / 60}h ${minutes % 60}m"
   }
 
+  fun expensePeriod(mode: WidgetMode): String? = when (mode) {
+    WidgetMode.EXPENSE_DAY -> "day"
+    WidgetMode.EXPENSE_WEEK -> "week"
+    WidgetMode.EXPENSE_MONTH -> "month"
+    WidgetMode.EXPENSE_ALL -> "all"
+    else -> null
+  }
+
+  fun expenseMoney(paise: Long): String = java.text.NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-IN")).apply {
+    minimumFractionDigits = 0; maximumFractionDigits = 2
+  }.format(BigDecimal.valueOf(paise, 2))
+
   fun rotatingNoteIndex(size: Int, widgetId: Int, offset: Int, now: Long = System.currentTimeMillis()): Int =
     if (size <= 0) -1 else Math.floorMod(now / (4 * HOUR) + widgetId.toLong() + offset, size.toLong()).toInt()
 

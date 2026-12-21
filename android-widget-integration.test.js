@@ -60,6 +60,7 @@ function setup({ demo = false, ready = true, bridge = true, requestGet, requestP
     confirmedWidgetDailyIntention: undefined,
     confirmedWidgetTopFive: undefined,
     confirmedWidgetProgress: undefined, confirmedWidgetNotes: undefined, confirmedWidgetStudy: undefined, confirmedWidgetFocusToday: undefined,
+    confirmedWidgetExpenses: undefined,
     widgetCollectionsRevision: 0,
     confirmAndroidWidgetFocusTotals() {}, refreshAndroidWidgetCollections: async () => {},
     activeSaveQueue: Promise.resolve(), activeSaveRevision: 0, activeSavesPending: 0,
@@ -300,8 +301,10 @@ test('1% sync follows foreground refresh and clears on sign out without publishi
   const view = setup({ refreshIntention: async context => context.confirmAndroidWidgetDailyIntention(value) });
   await view.context.refreshAndroidWidgetSnapshot();
   assert.deepEqual(view.messages.at(-1).dailyIntention, value);
+  view.context.confirmedWidgetExpenses = { syncedAt: instant, dateKey: '2026-12-12', all: { paise: 100, count: 1 } };
   view.context.clearAndroidWidgetSnapshot();
   assert.equal(view.context.confirmedWidgetDailyIntention, undefined);
+  assert.equal(view.context.confirmedWidgetExpenses, undefined);
   view.context.confirmAndroidWidgetDailyIntention(value);
   assert.deepEqual(view.messages.at(-1), { type: 'clear' });
   const demo = setup({ demo: true }); demo.context.confirmAndroidWidgetDailyIntention(value);

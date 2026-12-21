@@ -59,4 +59,14 @@
     <string name="widget_progress_hint">Tap to update your count</string>
     <string name="widget_study_preview">Your checklist for today</string>
     <string name="widget_focus_today_preview">Saved minutes, not timer guesses</string>
+    <string name="widget_expense_day_name">Spending today</string>
+    <string name="widget_expense_week_name">Spending this week</string>
+    <string name="widget_expense_month_name">Spending this month</string>
+    <string name="widget_expense_all_name">Spending all time</string>
+    <string name="widget_expense_day_description">Today’s saved expenses in rupees. Tap for the daily ledger.</string>
+    <string name="widget_expense_week_description">This Monday-start week’s spending. Tap for the weekly ledger.</string>
+    <string name="widget_expense_month_description">This calendar month’s spending. Tap for the monthly ledger.</string>
+    <string name="widget_expense_all_description">All saved spending. Tap for the all-time ledger.</string>
+    <string name="widget_expense_preview_amount">₹1,250.50</string>
+    <string name="widget_expense_preview_hint">4 expenses · tap for details</string>
 </resources>

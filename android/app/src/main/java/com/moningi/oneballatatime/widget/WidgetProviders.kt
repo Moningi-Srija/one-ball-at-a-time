@@ -11,6 +11,10 @@ class ProgressWidgetProvider : OneBallWidgetProvider()
 class PhilNotesWidgetProvider : OneBallWidgetProvider()
 class StudyPlanWidgetProvider : OneBallWidgetProvider()
 class FocusTodayWidgetProvider : OneBallWidgetProvider()
+class ExpenseDayWidgetProvider : OneBallWidgetProvider()
+class ExpenseWeekWidgetProvider : OneBallWidgetProvider()
+class ExpenseMonthWidgetProvider : OneBallWidgetProvider()
+class ExpenseAllWidgetProvider : OneBallWidgetProvider()
 
 internal object WidgetProviders {
   private val modes: Map<Class<out OneBallWidgetProvider>, WidgetMode?> = linkedMapOf(
@@ -25,6 +29,10 @@ internal object WidgetProviders {
     PhilNotesWidgetProvider::class.java to WidgetMode.PHIL_NOTES,
     StudyPlanWidgetProvider::class.java to WidgetMode.STUDY_PLAN,
     FocusTodayWidgetProvider::class.java to WidgetMode.FOCUS_TODAY,
+    ExpenseDayWidgetProvider::class.java to WidgetMode.EXPENSE_DAY,
+    ExpenseWeekWidgetProvider::class.java to WidgetMode.EXPENSE_WEEK,
+    ExpenseMonthWidgetProvider::class.java to WidgetMode.EXPENSE_MONTH,
+    ExpenseAllWidgetProvider::class.java to WidgetMode.EXPENSE_ALL,
   )
 
   val providerClasses: Set<Class<out OneBallWidgetProvider>> get() = modes.keys

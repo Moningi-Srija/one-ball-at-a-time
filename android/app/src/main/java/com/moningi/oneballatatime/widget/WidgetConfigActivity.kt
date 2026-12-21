@@ -115,6 +115,12 @@ class WidgetConfigActivity : Activity() {
         val notesChoice = radio("✎  Phil’s notes")
         val studyChoice = radio("☑  Today’s study plan")
         val focusTodayChoice = radio("◷  Focus time today")
+        val expenseChoices = listOf(
+            WidgetMode.EXPENSE_DAY to radio("₹  Spending today"),
+            WidgetMode.EXPENSE_WEEK to radio("₹  Spending this week"),
+            WidgetMode.EXPENSE_MONTH to radio("₹  Spending this month"),
+            WidgetMode.EXPENSE_ALL to radio("₹  Spending all time"),
+        )
         if (!countdownOnly && !progressOnly) {
             choices.addView(workingOnChoice)
             choices.addView(todayChoice)
@@ -124,6 +130,7 @@ class WidgetConfigActivity : Activity() {
             choices.addView(notesChoice)
             choices.addView(studyChoice)
             choices.addView(focusTodayChoice)
+            expenseChoices.forEach { choices.addView(it.second) }
         }
 
         if (!progressOnly) snapshot?.countdowns
@@ -154,6 +161,7 @@ class WidgetConfigActivity : Activity() {
                 saved.mode == WidgetMode.PHIL_NOTES -> notesChoice.id
                 saved.mode == WidgetMode.STUDY_PLAN -> studyChoice.id
                 saved.mode == WidgetMode.FOCUS_TODAY -> focusTodayChoice.id
+                WidgetText.expensePeriod(saved.mode) != null -> expenseChoices.first { it.first == saved.mode }.second.id
                 saved.mode == WidgetMode.PROGRESS && selectedProgressView != null -> selectedProgressView
                 saved.mode == WidgetMode.COUNTDOWN && selectedCountdownView != null -> selectedCountdownView
                 else -> todayChoice.id
@@ -245,6 +253,7 @@ class WidgetConfigActivity : Activity() {
                     appWidgetId,
                     WidgetConfiguration(
                         mode = fixedMode ?: when {
+                            expenseChoices.any { it.second.id == choices.checkedRadioButtonId } -> expenseChoices.first { it.second.id == choices.checkedRadioButtonId }.first
                             choices.checkedRadioButtonId == workingOnChoice.id -> WidgetMode.WORKING_ON
                             choices.checkedRadioButtonId == frogChoice.id -> WidgetMode.FROG
                             choices.checkedRadioButtonId == intentionChoice.id -> WidgetMode.TODAY_INTENTION

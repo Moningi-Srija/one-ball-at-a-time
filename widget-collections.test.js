@@ -61,8 +61,9 @@ test('widget deep links open the chosen tracker, full note, today’s calendar a
     const context = vm.createContext({
       URLSearchParams, window: { location: { search } },
       focusView: { period: 'week', offset: -2, category: 'old' }, selectedGoalDate: '2026-12-20',
+      expenseView: { period: 'day', offset: -2, category: 'food' },
       document: {
-        querySelector: selector => ({ click: () => actions.push({ selector, focus: { ...context.focusView } }) }),
+        querySelector: selector => ({ click: () => actions.push({ selector, focus: { ...context.focusView }, expense: { ...context.expenseView } }) }),
         querySelectorAll: () => ['first', 'chosen'].map(id => ({ dataset: { reminderId: id }, scrollIntoView: () => actions.push(id) })),
       },
       progressUI: { openTracker: id => actions.push(id) },
@@ -77,17 +78,22 @@ test('widget deep links open the chosen tracker, full note, today’s calendar a
   assert.equal(open('?tab=notes&note=chosen')[1], 'chosen');
   assert.equal(open('?tab=goal-calendar&day=today')[1], day);
   assert.deepEqual(open('?tab=focus&period=day')[0].focus, { period: 'day', offset: 0, category: 'all' });
+  for (const period of ['day', 'week', 'month', 'all']) {
+    assert.deepEqual(open(`?tab=expenses&period=${period}`)[0].expense, { period, offset: 0, category: 'all' });
+  }
   assert.deepEqual(open('?tab=unrelated'), []);
 });
 
-function setup({ get = async url => url === '/api/progress' ? { trackers: [tracker()] } : { sessions: [] } } = {}) {
+function setup({ get = async url => url === '/api/progress' ? { trackers: [tracker()] } : url === '/api/expenses' ? { expenses: [] } : { sessions: [] } } = {}) {
   const messages = [], logins = [];
   const context = vm.createContext({
     Date: class extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return +now; } },
     DEMO_MODE: false, androidWidgetReady: true, androidWidgetEpoch: 0, widgetCollectionsRevision: 0, focusSessionRevision: 0,
     reminderSaving: false, goalCalendarSavesPending: 0, focusTimerActionPending: false, deletingFocusSessionIds: new Set(),
     focusLoadError: '', focusSessions: [],
+    expenseLoadError: '', expenses: [], expenseSavesPending: 0, deletingExpenseIds: new Set(),
     confirmedWidgetProgress: undefined, confirmedWidgetNotes: undefined, confirmedWidgetStudy: undefined, confirmedWidgetFocusToday: undefined,
+    confirmedWidgetExpenses: undefined,
     window: { WidgetCollections: Logic },
     localDateKey: value => (value || now).getFullYear() + '-' + String((value || now).getMonth() + 1).padStart(2, '0') + '-' + String((value || now).getDate()).padStart(2, '0'),
     NotesToSelf: require('./notes-logic'), GoalCalendar: require('./goal-calendar-logic'),
@@ -95,7 +101,8 @@ function setup({ get = async url => url === '/api/progress' ? { trackers: [track
     apiGet: get, publishAndroidWidgetSnapshot: () => messages.push(plain(context.androidWidgetCollections())),
     showLogin: message => { logins.push(message); context.androidWidgetReady = false; },
   });
-  vm.runInContext(['androidWidgetCollections', 'confirmAndroidWidgetProgress', 'confirmAndroidWidgetFocusTotals', 'refreshAndroidWidgetCollections'].map(source).join('\n'), context);
+  vm.runInContext(['startOfDay', 'addDays', 'mondayOf', 'getRange', 'expensePaise', 'androidExpenseTotals', 'confirmAndroidWidgetExpenses',
+    'androidWidgetCollections', 'confirmAndroidWidgetProgress', 'confirmAndroidWidgetFocusTotals', 'refreshAndroidWidgetCollections'].map(source).join('\n'), context);
   return { context, messages, logins };
 }
 const state = () => ({ reminders: require('./notes-logic').defaultReminders(+now), goalCalendar: {
@@ -108,6 +115,7 @@ test('foreground collection refresh publishes separate sanitized datasets withou
   assert.equal(result.progress.items[0].current, 58);
   assert.equal(result.studyPlan.items[0].title, 'One goal');
   assert.equal(result.philNotes.items.length, 4); assert.equal(result.focusToday.count, 0);
+  assert.equal(result.expenses.day.paise, 0); assert.equal(result.expenses.all.count, 0);
   const tomorrow = plain(view.context.androidWidgetCollections(new Date(2026, 11, 22, 1)));
   assert.equal(tomorrow.studyPlan, undefined); assert.equal(tomorrow.focusToday, undefined);
   assert.ok(tomorrow.progress); assert.ok(tomorrow.philNotes);
@@ -115,7 +123,8 @@ test('foreground collection refresh publishes separate sanitized datasets withou
 
 test('late collection reads cannot overwrite newer confirmed saves or a signed-out session', async () => {
   for (const invalidate of [c => c.widgetCollectionsRevision++, c => c.androidWidgetEpoch++, c => c.focusSessionRevision++,
-    c => c.reminderSaving = true, c => c.goalCalendarSavesPending = 1, c => c.deletingFocusSessionIds.add('a')]) {
+    c => c.reminderSaving = true, c => c.goalCalendarSavesPending = 1, c => c.deletingFocusSessionIds.add('a'),
+    c => c.expenseSavesPending = 1, c => c.deletingExpenseIds.add('a')]) {
     let finish; const pending = new Promise(resolve => { finish = resolve; });
     const view = setup({ get: async () => pending });
     const work = view.context.refreshAndroidWidgetCollections(state()); invalidate(view.context);
@@ -129,9 +138,24 @@ test('collection network failures retain confirmed data; authentication failure 
   view.context.confirmAndroidWidgetProgress([tracker()]);
   await view.context.refreshAndroidWidgetCollections({});
   assert.equal(view.context.confirmedWidgetProgress.items[0].current, 58);
+  view.context.expenses = [{ date: day, amount: 12.35 }]; view.context.confirmAndroidWidgetExpenses();
+  await view.context.refreshAndroidWidgetCollections({});
+  assert.equal(view.context.confirmedWidgetExpenses.day.paise, 1235);
   const expired = setup({ get: async () => { throw Object.assign(new Error('Expired'), { status: 401 }); } });
   await expired.context.refreshAndroidWidgetCollections(state());
   assert.equal(expired.logins.length, 1); assert.deepEqual(plain(expired.context.androidWidgetCollections()), {});
+});
+
+test('foreground spending refresh updates the saved ledger for the next mutation without exposing records', async () => {
+  const records = [{ id: '1', date: day, amount: 12.35, note: 'PRIVATE' }];
+  const view = setup({ get: async url => url === '/api/expenses' ? { expenses: records } : {} });
+  await view.context.refreshAndroidWidgetCollections({});
+  assert.deepEqual(plain(view.context.expenses), records);
+  assert.equal(view.context.confirmedWidgetExpenses.day.paise, 1235);
+  assert.doesNotMatch(JSON.stringify(view.context.androidWidgetCollections()), /PRIVATE/);
+  view.context.expenses.push({ id: '2', date: day, amount: 0.65 });
+  view.context.confirmAndroidWidgetExpenses();
+  assert.equal(view.context.confirmedWidgetExpenses.day.paise, 1300);
 });
 
 test('demo and stale-session confirmations do not publish private widget collections', () => {

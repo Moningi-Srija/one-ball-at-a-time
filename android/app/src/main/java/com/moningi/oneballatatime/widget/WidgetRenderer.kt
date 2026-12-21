@@ -27,6 +27,7 @@ internal object WidgetRenderer {
     val configuration = WidgetStore.readConfiguration(context, appWidgetId, fixedMode)
     val snapshot = WidgetStore.readSnapshot(context)
     val displayMode = WidgetText.taskDisplayMode(configuration.mode, snapshot)
+    val expensePeriod = WidgetText.expensePeriod(displayMode)
     val textCardMode = displayMode == WidgetMode.FROG || displayMode == WidgetMode.WORKING_ON ||
       displayMode == WidgetMode.TODAY_INTENTION
     val views =
@@ -36,13 +37,26 @@ internal object WidgetRenderer {
           displayMode == WidgetMode.TOP_FIVE || displayMode == WidgetMode.STUDY_PLAN -> R.layout.widget_top_five
           displayMode == WidgetMode.PROGRESS -> R.layout.widget_progress_tracker
           displayMode == WidgetMode.PHIL_NOTES -> R.layout.widget_phil_note
-          displayMode == WidgetMode.FOCUS_TODAY -> R.layout.widget_one_ball_task
+          displayMode == WidgetMode.FOCUS_TODAY || expensePeriod != null -> R.layout.widget_one_ball_task
           textCardMode -> R.layout.widget_one_ball_task
           isWide -> R.layout.widget_one_ball_wide
           else -> R.layout.widget_one_ball_compact
         },
       )
     applyTheme(views, configuration.theme)
+
+    if (expensePeriod != null) {
+      val totals = snapshot?.expenses
+      val current = totals != null && (expensePeriod == "all" || WidgetText.isCurrentCollectionDay(snapshot, totals.dateKey, totals.syncedAt))
+      val total = if (current) totals!!.period(expensePeriod) else null
+      val label = when (expensePeriod) { "day" -> "TODAY"; "week" -> "THIS WEEK"; "month" -> "THIS MONTH"; else -> "ALL TIME" }
+      renderTaskContent(views, snapshot, "SPENDING · $label",
+        total?.let { WidgetText.expenseMoney(it.paise) } ?: if (snapshot == null) "Sign in to see spending" else "Open the app to sync",
+        total?.let { "${it.count} ${if (it.count == 1) "expense" else "expenses"} · tap for details" } ?: "Your saved expenses, all categories")
+      totals?.let { views.setTextViewText(R.id.widget_footer, WidgetText.lastSynced(it.syncedAt, java.time.ZoneId.systemDefault().id)) }
+      setOpenIntent(context, views, appWidgetId, "expenses-$expensePeriod", null)
+      return views
+    }
 
     when (displayMode) {
       WidgetMode.PROGRESS -> {

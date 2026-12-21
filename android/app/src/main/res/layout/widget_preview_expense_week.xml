@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/WidgetPickerPaper">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:src="@drawable/widget_grid_notebook" android:scaleType="fitXY" />
+    <LinearLayout style="@style/WidgetPickerContent">
+        <TextView style="@style/WidgetPickerEyebrow" android:text="@string/widget_expense_week_name" />
+        <TextView style="@style/WidgetPickerHeadline" android:text="@string/widget_expense_preview_amount" />
+        <TextView style="@style/WidgetPickerCaption" android:text="@string/widget_expense_preview_hint" />
+    </LinearLayout>
+</FrameLayout>

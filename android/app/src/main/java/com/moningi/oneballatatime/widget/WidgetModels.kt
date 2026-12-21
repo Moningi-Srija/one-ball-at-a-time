@@ -5,7 +5,8 @@ package com.moningi.oneballatatime.widget
  *
  * The widget never receives or persists the user's PIN, session cookie, task log, or countdown
  * notes or journal history. It contains aggregate values, selected task/goal display fields,
- * today's saved 1% intention, tracker counts, and the explicitly requested Notes to Self text.
+ * today's saved 1% intention, tracker counts, expense totals/counts, and Notes to Self text.
+ * Individual expense records and their notes never cross this boundary.
  */
 data class WidgetSnapshot(
   val generatedAt: Long,
@@ -22,6 +23,7 @@ data class WidgetSnapshot(
   val philNotes: WidgetCollection<PhilNoteSnapshot>? = null,
   val studyPlan: StudyPlanSnapshot? = null,
   val focusToday: FocusTodaySnapshot? = null,
+  val expenses: ExpenseTotalsSnapshot? = null,
 )
 
 data class FrogSnapshot(val dateKey: String, val title: String, val completed: Boolean)
@@ -35,6 +37,11 @@ data class PhilNoteSnapshot(val id: String, val text: String)
 data class StudyGoalSnapshot(val title: String, val completed: Boolean)
 data class StudyPlanSnapshot(val syncedAt: Long, val dateKey: String, val total: Int, val completed: Int, val items: List<StudyGoalSnapshot>)
 data class FocusTodaySnapshot(val syncedAt: Long, val dateKey: String, val seconds: Long, val count: Int)
+data class ExpensePeriodSnapshot(val paise: Long, val count: Int)
+data class ExpenseTotalsSnapshot(val syncedAt: Long, val dateKey: String, val day: ExpensePeriodSnapshot,
+  val week: ExpensePeriodSnapshot, val month: ExpensePeriodSnapshot, val all: ExpensePeriodSnapshot) {
+  fun period(key: String): ExpensePeriodSnapshot = when (key) { "day" -> day; "week" -> week; "month" -> month; else -> all }
+}
 
 internal enum class FrogStatus { SIGN_IN, NEEDS_SYNC, NEW_DAY, NOT_SET, READY, COMPLETED }
 internal enum class WorkingOnStatus { SIGN_IN, NEEDS_SYNC, NOT_STARTED, WORKING, PAUSED }
@@ -70,6 +77,10 @@ enum class WidgetMode {
   PHIL_NOTES,
   STUDY_PLAN,
   FOCUS_TODAY,
+  EXPENSE_DAY,
+  EXPENSE_WEEK,
+  EXPENSE_MONTH,
+  EXPENSE_ALL,
 }
 
 enum class WidgetTheme {
