@@ -58,9 +58,10 @@ function setup({ demo = false, request, storage = memoryStorage(), session = mem
     getElementById: id => id === 'dailyGrowth' ? root : null,
     createElement: tag => new Element(tag),
   };
-  const toasts = [];
+  const toasts = [], intentions = [];
   const ui = mount({ document, demo, request: request || (async () => ({ entries: [] })),
     toast: message => toasts.push(message), onUnauthorized: () => { unauthorized++; },
+    onChange: value => intentions.push(value),
     now: () => new Date(instant), timeZone: () => 'UTC' });
   const visible = node => !node.hidden && (!node.parent || visible(node.parent));
   const button = label => {
@@ -78,7 +79,7 @@ function setup({ demo = false, request, storage = memoryStorage(), session = mem
   };
   const submit = () => root.querySelector('form').dispatch('submit');
   const text = node => [node.textContent, ...node.children.map(text)].join(' ');
-  return { root, body, ui, storage, session, button, input, type, submit, text, toasts, windowEvents, visible,
+  return { root, body, ui, storage, session, button, input, type, submit, text, toasts, intentions, windowEvents, visible,
     advance: next => { instant = next; }, unauthorized: () => unauthorized };
 }
 
@@ -87,6 +88,60 @@ const entry = (date = '2026-12-09', extra = {}) => ({
   createdAt: `${date}T12:00:00.000Z`, updatedAt: `${date}T12:00:00.000Z`, ...extra,
 });
 const payload = extra => ({ improved: 'I tried.', nextStep: '', timeZone: 'UTC', revision: null, ...extra });
+
+test('widget callback exposes only yesterday’s confirmed plan for today, including when browsing history', async () => {
+  let entries = [entry('2026-12-08', { nextStep: 'Try one example.' }), entry('2026-12-09', { nextStep: 'For tomorrow only.' })];
+  const view = setup({ request: async (url, options) => {
+    if (!options) return { entries };
+    const saved = entry(url.split('/').at(-1), { ...options.body, revision: 1 });
+    entries = entries.filter(item => item.date !== saved.date).concat(saved);
+    return { entry: saved };
+  } });
+  assert.deepEqual(view.intentions, []);
+  await view.ui.open();
+  assert.deepEqual(view.intentions, [{ dateKey: '2026-12-09', text: 'Try one example.' }]);
+  await view.button('Past days').click();
+  await view.button('Edit').click();
+  await view.type('nextStep', 'One smaller example.');
+  assert.equal(view.intentions.length, 1);
+  await view.submit();
+  assert.deepEqual(view.intentions.at(-1), { dateKey: '2026-12-09', text: 'One smaller example.' });
+  assert.doesNotMatch(JSON.stringify(view.intentions), /improved|revision|For tomorrow only/);
+});
+
+test('widget callback never publishes unsaved plans or failed saves and rolls over only confirmed entries', async () => {
+  const view = setup({ request: async (url, options) => {
+    if (options) throw new Error('Offline');
+    return { entries: [entry('2026-12-08', { nextStep: 'Today plan' }), entry('2026-12-09', { nextStep: 'Saved tomorrow plan' })] };
+  } });
+  await view.ui.open();
+  await view.type('nextStep', 'UNSAVED'); await view.submit();
+  assert.deepEqual(view.intentions, [{ dateKey: '2026-12-09', text: 'Today plan' }]);
+  view.advance('2026-12-10T00:00:00.000Z'); view.ui.tick();
+  assert.deepEqual(view.intentions.at(-1), { dateKey: '2026-12-10', text: 'Saved tomorrow plan' });
+  view.advance('2026-12-11T00:00:00.000Z'); view.ui.tick();
+  assert.deepEqual(view.intentions.at(-1), { dateKey: '2026-12-11', text: '' });
+  assert.doesNotMatch(JSON.stringify(view.intentions), /UNSAVED/);
+});
+
+test('widget callback ignores failed loads and late responses after logout', async () => {
+  const failed = setup({ request: async () => { throw new Error('Offline'); } });
+  await failed.ui.open(); assert.deepEqual(failed.intentions, []);
+  let finish;
+  const view = setup({ request: () => new Promise(resolve => { finish = resolve; }) });
+  const pending = view.ui.open(); view.ui.close();
+  finish({ entries: [entry('2026-12-08', { nextStep: 'PRIVATE late response' })] });
+  await pending; assert.deepEqual(view.intentions, []);
+});
+
+test('foreground reflection refresh updates the saved intention without replacing a dirty editor', async () => {
+  let plan = 'Old plan';
+  const view = setup({ request: async () => ({ entries: [entry('2026-12-08', { nextStep: plan })] }) });
+  await view.ui.open(); await view.type('improved', 'My unfinished reflection');
+  plan = 'Changed on another device'; await view.ui.refresh();
+  assert.equal(view.input('improved').value, 'My unfinished reflection');
+  assert.deepEqual(view.intentions.at(-1), { dateKey: '2026-12-09', text: plan });
+});
 
 test('journal editor keeps accessible labels while badge stickers stay decorative', async () => {
   const view = setup({ demo: true }); await view.ui.open();

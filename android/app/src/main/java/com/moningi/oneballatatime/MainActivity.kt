@@ -155,14 +155,19 @@ class MainActivity : ComponentActivity() {
 
     private fun urlForIntent(intent: Intent): String {
         val requestedTab = intent.getStringExtra(EXTRA_TAB)
-            ?.takeIf { it == "board" || it == "countdowns" || it == "focus" }
+            ?.takeIf { it in setOf("board", "countdowns", "focus", "progress", "notes", "goal-calendar", "focus-today") }
         val countdownId = intent.getStringExtra(EXTRA_COUNTDOWN_ID)
             ?.take(80)
             ?.takeIf { requestedTab == "countdowns" }
 
         return APP_URL.toUri().buildUpon().apply {
-            requestedTab?.let { appendQueryParameter("tab", it) }
+            requestedTab?.let { appendQueryParameter("tab", if (it == "focus-today") "focus" else it) }
             countdownId?.let { appendQueryParameter("countdown", it) }
+            if (requestedTab == "focus-today") appendQueryParameter("period", "day")
+            if (requestedTab == "goal-calendar") appendQueryParameter("day", "today")
+            val itemId = intent.getStringExtra(EXTRA_ITEM_ID)?.take(100)
+            if (requestedTab == "progress" && itemId != null && Regex("^[0-9a-fA-F-]{36}$").matches(itemId)) appendQueryParameter("tracker", itemId)
+            if (requestedTab == "notes" && itemId != null) appendQueryParameter("note", itemId)
         }.build().toString()
     }
 
@@ -206,5 +211,6 @@ class MainActivity : ComponentActivity() {
         const val WIDGET_BRIDGE_NAME = "oneBallWidget"
         const val EXTRA_TAB = "one_ball_target_tab"
         const val EXTRA_COUNTDOWN_ID = "one_ball_countdown_id"
+        const val EXTRA_ITEM_ID = "one_ball_widget_item_id"
     }
 }

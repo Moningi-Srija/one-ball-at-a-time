@@ -171,6 +171,11 @@ let reminders = NotesToSelf.defaultReminders();
 let frog = null;   // today's deliberately chosen hardest/most important task
 let confirmedWidgetFrog = null; // only loaded or successfully saved frog data crosses the native bridge
 let confirmedWidgetFocusSession; // undefined means not loaded; null means no active Focus session
+let confirmedWidgetDailyIntention; // only the saved plan for today, never the reflection or draft
+let confirmedWidgetTopFive; // loaded or successfully saved active tasks, with their own sync time
+let confirmedWidgetProgress, confirmedWidgetNotes, confirmedWidgetStudy, confirmedWidgetFocusToday;
+let widgetCollectionsRevision = 0;
+let goalCalendarSavesPending = 0;
 let focusSessionRevision = 0; // prevents an older foreground read from undoing a timer action
 let androidWidgetReady = false;
 let androidWidgetEpoch = 0;
@@ -478,9 +483,26 @@ function persistDemoState() {
   }
 }
 
+let activeSaveQueue = Promise.resolve();
+let activeSaveRevision = 0;
+let activeSavesPending = 0;
 function saveActive() {
   if (DEMO_MODE) return persistDemoState();
-  apiPut('/api/active', active).catch(handleSaveError);
+  const snapshot = active.map(task => ({ ...task }));
+  const revision = ++activeSaveRevision;
+  const epoch = androidWidgetEpoch;
+  activeSavesPending++;
+  activeSaveQueue = activeSaveQueue.then(async () => {
+    if (epoch !== androidWidgetEpoch) return;
+    await apiPut('/api/active', snapshot);
+    if (epoch === androidWidgetEpoch && revision === activeSaveRevision) {
+      confirmedWidgetTopFive = { tasks: snapshot, syncedAt: Date.now() };
+      publishAndroidWidgetSnapshot();
+    }
+  }).catch(error => {
+    if (epoch === androidWidgetEpoch) handleSaveError(error);
+  }).finally(() => { activeSavesPending--; });
+  return activeSaveQueue;
 }
 function saveLog() {
   publishAndroidWidgetSnapshot();
@@ -512,8 +534,12 @@ function saveGoalCalendar() {
     const saved = persistDemoState();
     return Promise.resolve(saved ? { goalCalendar } : null);
   }
+  const widgetEpoch = androidWidgetEpoch;
+  widgetCollectionsRevision++;
+  goalCalendarSavesPending++;
   goalCalendarSaveQueue = goalCalendarSaveQueue
     .then(async () => {
+      if (widgetEpoch !== androidWidgetEpoch) return null;
       // Build this only when its queued turn begins, so rapid local edits use the
       // revision returned by the save immediately before them.
       const snapshot = {
@@ -525,12 +551,17 @@ function saveGoalCalendar() {
       const response = await apiPut('/api/goal-calendar', snapshot);
       const saved = GoalCalendar.validateGoalCalendar(response.goalCalendar);
       if (!saved.ok) throw new Error('server returned an invalid goal calendar');
+      if (widgetEpoch !== androidWidgetEpoch) return null;
+      confirmedWidgetStudy = window.WidgetCollections.study(saved.value, localDateKey());
+      widgetCollectionsRevision++;
+      publishAndroidWidgetSnapshot();
       // A newer edit may already be visible while this request is in flight.
       // Advance only its revision; the next queued save carries the newer goals.
       goalCalendar = { ...goalCalendar, revision: saved.value.revision };
       return response;
     })
     .catch(error => {
+      if (widgetEpoch !== androidWidgetEpoch) return null;
       if (error?.status === 409) {
         const current = GoalCalendar.validateGoalCalendar(error.payload?.goalCalendar);
         if (current.ok) {
@@ -542,7 +573,7 @@ function saveGoalCalendar() {
       }
       handleSaveError(error);
       return null;
-    });
+    }).finally(() => { goalCalendarSavesPending--; });
   return goalCalendarSaveQueue;
 }
 let frogSaveQueue = Promise.resolve();
@@ -616,6 +647,8 @@ async function loadState() {
     }
   }
   active = Array.isArray(state.active) ? state.active : [];
+  confirmedWidgetTopFive = Array.isArray(state.active)
+    ? { tasks: active.map(task => ({ ...task })), syncedAt: Date.now() } : undefined;
   slotSettings = BoardSlots.normalizeSettings(state.slotSettings);
   log = Array.isArray(state.log) ? state.log : [];
   countdowns = Array.isArray(state.countdowns) ? state.countdowns : [];
@@ -631,6 +664,8 @@ async function loadState() {
   if (!DEMO_MODE && !goalCalendarValidation.ok) await saveGoalCalendar();
   const remindersValidation = NotesToSelf.validateReminders(state.reminders);
   reminders = remindersValidation.ok ? remindersValidation.value : NotesToSelf.defaultReminders();
+  confirmedWidgetNotes = remindersValidation.ok ? window.WidgetCollections.notes(reminders) : undefined;
+  confirmedWidgetStudy = goalCalendarValidation.ok ? window.WidgetCollections.study(goalCalendar, localDateKey()) : undefined;
   frog = state.frog || null;
   confirmedWidgetFrog = frog ? { ...frog, task: { ...frog.task } } : null;
   if (DEMO_MODE) {
@@ -777,8 +812,9 @@ function timeLeftToday() {
 
 // The Android wrapper exposes this single, origin-scoped message endpoint. Keep
 // its payload deliberately small: only frog/current-task display fields, aggregate
-// score and countdown display fields; never notes, credentials or the task log.
-function buildAndroidWidgetSnapshot(now = new Date(), state = { log, targets, countdowns, frog: confirmedWidgetFrog, activeFocusSession: confirmedWidgetFocusSession }) {
+// score, countdowns, today's saved 1% intention and up to five active task titles/start markers;
+// never task notes, journal history, credentials or the finished log.
+function buildAndroidWidgetSnapshot(now = new Date(), state = { log, targets, countdowns, frog: confirmedWidgetFrog, activeFocusSession: confirmedWidgetFocusSession, dailyIntention: confirmedWidgetDailyIntention, topFive: confirmedWidgetTopFive }) {
   const start = startOfDay(now).getTime();
   const dayEndsAt = addDays(startOfDay(now), 1).getTime();
   const todayTasks = (Array.isArray(state.log) ? state.log : []).filter(task => {
@@ -831,8 +867,83 @@ function buildAndroidWidgetSnapshot(now = new Date(), state = { log, targets, co
     },
     countdowns: safeCountdowns,
     frog: androidFrogSnapshot(state.frog, now),
-    ...(state.activeFocusSession === undefined ? {} : { workingOn: androidWorkingTaskSnapshot(state.activeFocusSession, now) })
+    ...(state.activeFocusSession === undefined ? {} : { workingOn: androidWorkingTaskSnapshot(state.activeFocusSession, now) }),
+    ...androidDailyIntentionSnapshot(state.dailyIntention, now),
+    ...androidTopFiveSnapshot(state.topFive, now),
+    ...androidWidgetCollections(now)
   };
+}
+
+function androidWidgetCollections(now = new Date()) {
+  const result = {};
+  // These values were already reduced to display-only data at their owning save/read boundaries.
+  if (confirmedWidgetProgress) result.progress = confirmedWidgetProgress;
+  if (confirmedWidgetNotes) result.philNotes = confirmedWidgetNotes;
+  if (confirmedWidgetStudy?.dateKey === localDateKey(now)) result.studyPlan = confirmedWidgetStudy;
+  if (confirmedWidgetFocusToday?.dateKey === localDateKey(now)) result.focusToday = confirmedWidgetFocusToday;
+  return result;
+}
+
+function confirmAndroidWidgetProgress(trackers) {
+  if (DEMO_MODE || !androidWidgetReady) return;
+  const value = window.WidgetCollections.progress(trackers);
+  if (!value) return;
+  confirmedWidgetProgress = value;
+  widgetCollectionsRevision++;
+  publishAndroidWidgetSnapshot();
+}
+
+function confirmAndroidWidgetFocusTotals(epoch = androidWidgetEpoch) {
+  if (DEMO_MODE || epoch !== androidWidgetEpoch || focusLoadError) return;
+  confirmedWidgetFocusToday = window.WidgetCollections.focus(focusSessions, localDateKey(), focusSecondsForSaving, focusSessionDateKey);
+}
+
+async function refreshAndroidWidgetCollections(state, epoch = androidWidgetEpoch, revision = widgetCollectionsRevision) {
+  const focusRevision = focusSessionRevision;
+  const results = await Promise.allSettled([apiGet('/api/progress'), apiGet('/api/focus-sessions')]);
+  if (epoch !== androidWidgetEpoch || !androidWidgetReady || revision !== widgetCollectionsRevision
+    || focusRevision !== focusSessionRevision || reminderSaving || goalCalendarSavesPending || focusTimerActionPending
+    || deletingFocusSessionIds.size) return;
+  if (results.some(result => result.status === 'rejected' && result.reason?.status === 401)) {
+    showLogin('Your session expired. Sign in to refresh your widgets.'); return;
+  }
+  const notes = NotesToSelf.validateReminders(state?.reminders);
+  const study = GoalCalendar.validateGoalCalendar(state?.goalCalendar);
+  if (notes.ok) confirmedWidgetNotes = window.WidgetCollections.notes(notes.value);
+  if (study.ok) confirmedWidgetStudy = window.WidgetCollections.study(study.value, localDateKey());
+  if (results[0].status === 'fulfilled') {
+    const value = window.WidgetCollections.progress(results[0].value?.trackers);
+    if (value) confirmedWidgetProgress = value;
+  }
+  if (results[1].status === 'fulfilled') {
+    const value = window.WidgetCollections.focus(results[1].value?.sessions, localDateKey(), focusSecondsForSaving, focusSessionDateKey);
+    if (value) confirmedWidgetFocusToday = value;
+  }
+}
+
+function androidTopFiveSnapshot(value, now = new Date()) {
+  if (!value || !Array.isArray(value.tasks) || !Number.isSafeInteger(value.syncedAt)
+    || value.syncedAt <= 0 || value.syncedAt > now.getTime()) return {};
+  const tasks = value.tasks.filter(task => task && task.completedAt == null).flatMap(task => {
+    const title = androidWidgetTaskTitle(task.title);
+    if (!title) return [];
+    const started = typeof task.startedAt === 'number' && Number.isFinite(task.startedAt)
+      && task.startedAt > 0 && task.startedAt <= value.syncedAt;
+    return [{ title, started }];
+  }).slice(0, 5);
+  return { topFive: { syncedAt: value.syncedAt, tasks } };
+}
+
+function androidDailyIntentionSnapshot(value, now = new Date()) {
+  if (!value || value.dateKey !== localDateKey(now) || typeof value.text !== 'string'
+    || Array.from(value.text).length > 140 || /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ud800-\udfff]/u.test(value.text)) return {};
+  return { dailyIntention: { dateKey: value.dateKey, text: value.text.trim() } };
+}
+
+function confirmAndroidWidgetDailyIntention(value) {
+  if (DEMO_MODE || !androidWidgetReady) return;
+  confirmedWidgetDailyIntention = androidDailyIntentionSnapshot(value).dailyIntention;
+  publishAndroidWidgetSnapshot();
 }
 
 function androidWidgetTaskTitle(value) {
@@ -858,6 +969,7 @@ function androidWorkingTaskSnapshot(session, now = new Date()) {
 function confirmAndroidWidgetFocusSession(session, epoch = androidWidgetEpoch, { publish = true } = {}) {
   if (DEMO_MODE || epoch !== androidWidgetEpoch) return;
   confirmedWidgetFocusSession = session ? { ...session } : null;
+  confirmAndroidWidgetFocusTotals(epoch);
   if (publish) publishAndroidWidgetSnapshot();
 }
 
@@ -878,31 +990,45 @@ function clearAndroidWidgetSnapshot() {
   androidWidgetEpoch++;
   confirmedWidgetFrog = null;
   confirmedWidgetFocusSession = undefined;
+  confirmedWidgetDailyIntention = undefined;
+  confirmedWidgetTopFive = undefined;
+  confirmedWidgetProgress = confirmedWidgetNotes = confirmedWidgetStudy = confirmedWidgetFocusToday = undefined;
+  widgetCollectionsRevision++;
   if (DEMO_MODE) return;
   try { window.oneBallWidget?.postMessage(JSON.stringify({ type: 'clear' })); }
   catch (error) { console.warn('Could not clear the Android widget snapshot.', error); }
 }
 
 async function refreshAndroidWidgetSnapshot() {
-  if (DEMO_MODE || !androidWidgetReady || androidWidgetRefreshing || frogSavesPending || focusTimerActionPending || document.hidden
+  if (DEMO_MODE || !androidWidgetReady || androidWidgetRefreshing || frogSavesPending || activeSavesPending || focusTimerActionPending || document.hidden
     || typeof window.oneBallWidget?.postMessage !== 'function') return;
   const epoch = androidWidgetEpoch;
   const revision = frogSaveRevision;
   const focusRevision = focusSessionRevision;
+  const activeRevision = activeSaveRevision;
+  // This token must predate the state read, not only the later collection reads.
+  const collectionsRevision = widgetCollectionsRevision;
   androidWidgetRefreshing = true;
   try {
     // Use the existing authenticated read without overwriting local task/editor state.
     const state = await apiGet('/api/state');
     if (epoch !== androidWidgetEpoch || !androidWidgetReady || revision !== frogSaveRevision || frogSavesPending
-      || focusRevision !== focusSessionRevision || focusTimerActionPending) return;
+      || focusRevision !== focusSessionRevision || focusTimerActionPending
+      || activeRevision !== activeSaveRevision || activeSavesPending) return;
     if (!state || !Object.prototype.hasOwnProperty.call(state, 'frog')) return;
     await refreshActiveFocusSession({ throwOnError: true, publishWidget: false });
+    await dailyGrowthUI.refresh();
+    await refreshAndroidWidgetCollections(state, epoch, collectionsRevision);
     if (epoch !== androidWidgetEpoch || !androidWidgetReady || revision !== frogSaveRevision || frogSavesPending
-      || focusRevision !== focusSessionRevision || focusTimerActionPending) return;
+      || focusRevision !== focusSessionRevision || focusTimerActionPending
+      || activeRevision !== activeSaveRevision || activeSavesPending) return;
     confirmedWidgetFrog = state.frog ? { ...state.frog, task: { ...state.frog.task } } : null;
     frog = state.frog || null;
     renderFrog();
-    publishAndroidWidgetSnapshot({ ...state, activeFocusSession: confirmedWidgetFocusSession });
+    if (Array.isArray(state.active)) {
+      confirmedWidgetTopFive = { tasks: state.active.map(task => ({ ...task })), syncedAt: Date.now() };
+    }
+    publishAndroidWidgetSnapshot({ ...state, activeFocusSession: confirmedWidgetFocusSession, dailyIntention: confirmedWidgetDailyIntention, topFive: confirmedWidgetTopFive });
   } catch (error) {
     if (epoch !== androidWidgetEpoch) return;
     if (error.status === 401) showLogin('Your session expired. Sign in to refresh your widgets.');
@@ -1064,7 +1190,21 @@ function applyDeepLinkFromQuery() {
   if (!['board', 'goal-calendar', 'countdowns', 'progress', 'notes', 'cp-notebook', 'focus', 'analytics', 'expenses'].includes(requestedTab)) return;
   const tabButton = document.querySelector(`.tab-btn[data-tab="${requestedTab}"]`);
   if (!tabButton) return;
+  if (requestedTab === 'focus' && params.get('period') === 'day') {
+    focusView.period = 'day'; focusView.offset = 0; focusView.category = 'all';
+  }
   tabButton.click();
+
+  if (requestedTab === 'progress') { progressUI.openTracker(params.get('tracker')); return; }
+  if (requestedTab === 'goal-calendar' && params.get('day') === 'today') {
+    selectedGoalDate = goalTodayKey(); renderGoalCalendar(); return;
+  }
+  if (requestedTab === 'notes') {
+    const id = params.get('note');
+    requestAnimationFrame(() => [...document.querySelectorAll('.reminder-note')]
+      .find(card => card.dataset.reminderId === id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    return;
+  }
 
   if (requestedTab !== 'countdowns') return;
   const requestedCountdownId = (params.get('countdown') || '').slice(0, 160);
@@ -1631,6 +1771,7 @@ function renderReminders() {
   [...reminders.notes].sort((a, b) => Number(b.pinned) - Number(a.pinned)).forEach(note => {
     const card = document.createElement('article');
     card.className = `reminder-note${note.pinned ? ' is-pinned' : ''}`;
+    card.dataset.reminderId = note.id;
     card.dataset.color = note.color;
     const kicker = document.createElement('p');
     kicker.className = 'reminder-note-kicker';
@@ -1663,6 +1804,8 @@ async function commitReminders(notes, successMessage) {
   const reportError = message => { errorElement.textContent = message; showToast(message); };
   if (!validated.ok) { reportError(validated.error); return false; }
   reminderSaving = true;
+  const widgetEpoch = androidWidgetEpoch;
+  widgetCollectionsRevision++;
   syncReminderBusyState();
   try {
     if (DEMO_MODE) {
@@ -1676,13 +1819,18 @@ async function commitReminders(notes, successMessage) {
       const response = await apiPut('/api/reminders', validated.value);
       const saved = NotesToSelf.validateReminders(response.reminders);
       if (!saved.ok) throw new Error('Could not confirm the save. Refresh before trying again.');
+      if (widgetEpoch !== androidWidgetEpoch) return false;
       reminders = saved.value;
+      confirmedWidgetNotes = window.WidgetCollections.notes(reminders);
+      widgetCollectionsRevision++;
+      publishAndroidWidgetSnapshot();
     }
     reminderFeaturedId = null;
     renderReminders();
     showToast(successMessage);
     return true;
   } catch (error) {
+    if (widgetEpoch !== androidWidgetEpoch) return false;
     if (error.status === 409) {
       const current = NotesToSelf.validateReminders(error.payload?.reminders);
       if (current.ok) reminders = current.value;
@@ -5036,6 +5184,8 @@ async function deleteFocusSession(id, button = null) {
   const recordedSeconds = focusSecondsForSaving(session, session.elapsedSeconds);
   if (!window.confirm(`Delete “${label}” and its ${formatFocusHuman(recordedSeconds, { precise: true })} from your focus history?`)) return;
   deletingFocusSessionIds.add(key);
+  const widgetEpoch = androidWidgetEpoch;
+  widgetCollectionsRevision++;
   if (button) {
     button.disabled = true;
     button.textContent = 'Deleting…';
@@ -5048,7 +5198,10 @@ async function deleteFocusSession(id, button = null) {
         if (error.status !== 404) throw error;
       }
     }
+    if (widgetEpoch !== androidWidgetEpoch) return;
     focusSessions = focusSessions.filter(item => String(item.id) !== String(session.id));
+    confirmAndroidWidgetFocusTotals(widgetEpoch);
+    publishAndroidWidgetSnapshot();
     if (DEMO_MODE) persistDemoState();
     renderFocusHistory();
     renderFocusSneak();
@@ -5059,6 +5212,7 @@ async function deleteFocusSession(id, button = null) {
     }
     showToast('Focus session deleted. Your totals and charts are updated.');
   } catch (error) {
+    if (widgetEpoch !== androidWidgetEpoch) return;
     if (error.status === 401) {
       showLogin('Your session expired. Log back in, then delete this focus session again.');
     } else {
@@ -6804,6 +6958,7 @@ const progressUI = window.ProgressUI.mount({
   demo: DEMO_MODE,
   request: apiRequest,
   toast: showToast,
+  onChange: confirmAndroidWidgetProgress,
   onUnauthorized: () => showLogin('Your session expired. Sign in to load your progress again.'),
 });
 const laptopUI = window.LaptopUI.mount({
@@ -6823,6 +6978,7 @@ const dailyGrowthUI = window.DailyGrowthUI.mount({
   demo: DEMO_MODE,
   request: apiRequest,
   toast: showToast,
+  onChange: confirmAndroidWidgetDailyIntention,
   onUnauthorized: () => showLogin('Your session expired. Sign in to load your daily check-in again.'),
 });
 
@@ -6928,6 +7084,7 @@ async function startApp() {
   laptopUI.open();
   updateFocusMiniTimer();
   dailyGrowthUI.open();
+  if (!DEMO_MODE && typeof window.oneBallWidget?.postMessage === 'function') refreshAndroidWidgetSnapshot();
   updateFocusDocumentTitle();
   publishAndroidWidgetSnapshot();
 }

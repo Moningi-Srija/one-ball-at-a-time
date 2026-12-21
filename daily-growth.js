@@ -50,10 +50,10 @@
     return { request, reset: () => storage.removeItem(DEMO_KEY) };
   }
 
-  function mount({ document, demo = false, request, toast = () => {}, onUnauthorized = () => {},
+  function mount({ document, demo = false, request, toast = () => {}, onUnauthorized = () => {}, onChange = () => {},
     now = () => new Date(), timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }) {
     const root = document.getElementById('dailyGrowth');
-    if (!root) return { open: async () => {}, close() {}, resetDemo: async () => {}, tick() {} };
+    if (!root) return { open: async () => {}, refresh: async () => {}, close() {}, resetDemo: async () => {}, tick() {} };
     const win = document.defaultView;
     const demoStore = demo ? createDemoStore({
       getItem: key => win.localStorage.getItem(key),
@@ -81,6 +81,17 @@
     const dateLabel = date => new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' })
       .format(new Date(`${date}T12:00:00Z`));
     const storedEntry = date => entries.find(entry => entry.date === date);
+    const previousEntry = date => {
+      const previousDate = new Date(`${date}T12:00:00Z`);
+      previousDate.setUTCDate(previousDate.getUTCDate() - 1);
+      return storedEntry(previousDate.toISOString().slice(0, 10));
+    };
+    function notifyIntention() {
+      if (!active || !loaded) return;
+      const dateKey = today();
+      // Only the confirmed plan for today, never drafts, reflections or the history.
+      onChange({ dateKey, text: previousEntry(dateKey)?.nextStep || '' });
+    }
     const makeDraft = date => {
       const entry = storedEntry(date);
       return { improved: entry?.improved || '', nextStep: entry?.nextStep || '',
@@ -299,9 +310,7 @@
       next.hidden = !reading || !saved.nextStep;
       nextLabel.textContent = current ? 'Tomorrow’s next step' : 'The next day’s step';
       nextValue.textContent = reading ? saved.nextStep : '';
-      const previousDate = new Date(`${selectedDate}T12:00:00Z`);
-      previousDate.setUTCDate(previousDate.getUTCDate() - 1);
-      const previous = storedEntry(previousDate.toISOString().slice(0, 10));
+      const previous = previousEntry(selectedDate);
       yesterday.hidden = !previous?.nextStep;
       intentionLabel.textContent = current ? 'Today’s intention' : 'The intention for this day';
       intentionValue.textContent = previous?.nextStep || '';
@@ -349,6 +358,7 @@
         if (replaceDraft) persistDrafts();
         loaded = true;
         if (replaceDraft || !conflict) { errorText = ''; conflict = false; }
+        notifyIntention();
       } catch (error) {
         if (!active || epoch !== generation || unauthorized(error)) return;
         errorText = error.message || 'Your reflections could not be loaded. Your draft is still here.';
@@ -373,6 +383,7 @@
         drafts.set(chosen, makeDraft(chosen));
         editingDays.delete(chosen);
         persistDrafts();
+        notifyIntention();
         toast('Your 1% is saved. Small counts.');
       } catch (error) {
         if (!active || epoch !== generation || unauthorized(error)) return;
@@ -453,6 +464,7 @@
       if (lastToday !== current) {
         if (selectedDate === lastToday && !draftFor(selectedDate).dirty && !busy) selectedDate = current;
         lastToday = current; showDraft(); renderHistory();
+        notifyIntention();
       }
     }
     async function resetDemo() {
@@ -461,7 +473,7 @@
       catch (_) { errorText = 'This browser could not reset demo reflections. Nothing was discarded.'; renderState(); return; }
       const wasActive = active; close(); if (wasActive) await open();
     }
-    return { open, close, resetDemo, tick };
+    return { open, refresh, close, resetDemo, tick };
   }
   return { mount, createDemoStore, singleLine, DEMO_KEY };
 }));

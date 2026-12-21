@@ -7,7 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 
-class OneBallWidgetProvider : AppWidgetProvider() {
+open class OneBallWidgetProvider : AppWidgetProvider() {
   override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
     appWidgetIds.forEach { update(context, appWidgetManager, it) }
   }
@@ -27,20 +27,34 @@ class OneBallWidgetProvider : AppWidgetProvider() {
 
   override fun onReceive(context: Context, intent: Intent) {
     super.onReceive(context, intent)
+    if (intent.action == ACTION_NEXT_NOTE) {
+      val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+      val manager = AppWidgetManager.getInstance(context)
+      val provider = manager.getAppWidgetInfo(id)?.provider?.className
+      if (provider == javaClass.name && WidgetStore.readConfiguration(context, id, WidgetProviders.fixedModeFor(provider)).mode == WidgetMode.PHIL_NOTES) {
+        WidgetStore.nextNote(context, id)
+        update(context, manager, id)
+      }
+      return
+    }
     if (
       intent.action == Intent.ACTION_DATE_CHANGED ||
         intent.action == Intent.ACTION_TIME_CHANGED ||
         intent.action == Intent.ACTION_TIMEZONE_CHANGED
     ) {
-      updateAll(context)
+      // Each receiver gets this broadcast. Refresh only its own instances here.
+      val manager = AppWidgetManager.getInstance(context)
+      onUpdate(context, manager, manager.getAppWidgetIds(ComponentName(context, javaClass)))
     }
   }
 
   companion object {
+    const val ACTION_NEXT_NOTE = "com.moningi.oneballatatime.NEXT_WIDGET_NOTE"
     fun updateAll(context: Context) {
       val manager = AppWidgetManager.getInstance(context)
-      val ids = manager.getAppWidgetIds(ComponentName(context, OneBallWidgetProvider::class.java))
-      ids.forEach { update(context, manager, it) }
+      WidgetProviders.providerClasses.forEach { provider ->
+        manager.getAppWidgetIds(ComponentName(context, provider)).forEach { update(context, manager, it) }
+      }
     }
 
     fun update(context: Context, appWidgetId: Int) {

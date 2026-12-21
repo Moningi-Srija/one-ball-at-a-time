@@ -10,6 +10,56 @@ import org.junit.Test
 
 class WidgetStoreTest {
   @Test
+  fun dailyIntention_roundTripsOnlyTheDatedPlanNotJournalHistory() {
+    val value = JSONObject().put("dateKey", "2026-09-19").put("text", "Try one small example.")
+      .put("improved", "PRIVATE-REFLECTION").put("nextStep", "PRIVATE-TOMORROW")
+      .put("entries", "PRIVATE-HISTORY")
+    val parsed = WidgetStore.parseSnapshot(baseSnapshot().put("dailyIntention", value).toString())!!
+    assertEquals(DailyIntentionSnapshot("2026-09-19", "Try one small example."), parsed.dailyIntention)
+    val saved = WidgetStore.serializeSnapshot(parsed)
+    assertFalse(saved.contains("PRIVATE-"))
+    assertEquals(setOf("dateKey", "text"), JSONObject(saved).getJSONObject("dailyIntention").keys().asSequence().toSet())
+    assertEquals(parsed, WidgetStore.parseSnapshot(saved))
+  }
+
+  @Test
+  fun dailyIntention_distinguishesUnknownFromConfirmedEmptyAndPreservesUnicode() {
+    val legacy = WidgetStore.parseSnapshot(baseSnapshot().toString())!!
+    assertNull(legacy.dailyIntention)
+    assertFalse(JSONObject(WidgetStore.serializeSnapshot(legacy)).has("dailyIntention"))
+    for (text in listOf("", "💗".repeat(140), "<b>A literal plan</b>")) {
+      val value = JSONObject().put("dateKey", "2026-09-19").put("text", text)
+      val parsed = WidgetStore.parseSnapshot(baseSnapshot().put("dailyIntention", value).toString())!!
+      assertEquals(text, parsed.dailyIntention!!.text)
+      assertEquals(parsed, WidgetStore.parseSnapshot(WidgetStore.serializeSnapshot(parsed)))
+    }
+  }
+
+  @Test
+  fun dailyIntention_rejectsInvalidDatesTypesAndMultilineOrOversizedText() {
+    val valid = JSONObject().put("dateKey", "2026-09-19").put("text", "Start small")
+    for ((field, badValue) in listOf(
+      "dateKey" to "2026-02-30", "dateKey" to 42, "text" to 42, "text" to JSONObject.NULL,
+      "text" to "💗".repeat(141), "text" to "first\nsecond", "text" to "bad\u0000text",
+      "text" to "bad\u2028text", "text" to "\uD800",
+    )) {
+      val value = JSONObject(valid.toString()).put(field, badValue)
+      assertNull(WidgetStore.parseSnapshot(baseSnapshot().put("dailyIntention", value).toString()))
+    }
+    assertNull(WidgetStore.parseSnapshot(baseSnapshot().put("dailyIntention", JSONObject.NULL).toString()))
+  }
+
+  @Test
+  fun widgetMode_defaultsToFocusThenFrogWithoutChangingSavedChoices() {
+    assertEquals(WidgetMode.WORKING_ON, WidgetConfiguration().mode)
+    assertEquals(WidgetMode.WORKING_ON, WidgetStore.parseMode(null))
+    assertEquals(WidgetMode.WORKING_ON, WidgetStore.parseMode("unknown"))
+    for (mode in WidgetMode.entries) {
+      assertEquals(mode, WidgetStore.parseMode(mode.name))
+    }
+  }
+
+  @Test
   fun parseSnapshot_acceptsSanitizedPayloadAndZeroTarget() {
     val parsed =
       WidgetStore.parseSnapshot(

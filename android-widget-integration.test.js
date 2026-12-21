@@ -38,7 +38,7 @@ function focusSession(label = 'Trace one example', overrides = {}) {
     note: 'PRIVATE FOCUS NOTE', startedAt: new Date(instant - 60000).toISOString(), endedAt: null, ...overrides };
 }
 
-function setup({ demo = false, ready = true, bridge = true, requestGet, requestPut, requestFocusGet, requestPost } = {}) {
+function setup({ demo = false, ready = true, bridge = true, requestGet, requestPut, requestFocusGet, requestPost, refreshIntention = async () => {}, saveActiveTasks = false } = {}) {
   const messages = [], calls = [], errors = [], logins = [], warnings = [], toasts = [];
   const documentEvents = {}, windowEvents = {};
   const elements = {};
@@ -57,6 +57,13 @@ function setup({ demo = false, ready = true, bridge = true, requestGet, requestP
     MAX_COUNTDOWNS: 100,
     active: [], log: [], countdowns: [], targets: { day: 25 }, slotSettings: {},
     frog: null, confirmedWidgetFrog: null, confirmedWidgetFocusSession: null,
+    confirmedWidgetDailyIntention: undefined,
+    confirmedWidgetTopFive: undefined,
+    confirmedWidgetProgress: undefined, confirmedWidgetNotes: undefined, confirmedWidgetStudy: undefined, confirmedWidgetFocusToday: undefined,
+    widgetCollectionsRevision: 0,
+    confirmAndroidWidgetFocusTotals() {}, refreshAndroidWidgetCollections: async () => {},
+    activeSaveQueue: Promise.resolve(), activeSaveRevision: 0, activeSavesPending: 0,
+    dailyGrowthUI: { refresh: () => refreshIntention(context) },
     androidWidgetReady: ready, androidWidgetEpoch: 0, androidWidgetRefreshing: false,
     frogSaveQueue: Promise.resolve(), frogSaveRevision: 0, frogSavesPending: 0,
     activeFocusSession: null, focusSessions: [], focusSessionRevision: 0,
@@ -100,9 +107,11 @@ function setup({ demo = false, ready = true, bridge = true, requestGet, requestP
     BoardSlots: { protectedSlot: () => null },
   });
   const names = ['startOfDay', 'addDays', 'localDateKey', 'androidWidgetTaskTitle', 'androidFrogSnapshot', 'androidWorkingTaskSnapshot',
+    'androidDailyIntentionSnapshot', 'confirmAndroidWidgetDailyIntention', 'androidTopFiveSnapshot', 'androidWidgetCollections',
     'buildAndroidWidgetSnapshot', 'publishAndroidWidgetSnapshot', 'clearAndroidWidgetSnapshot',
     'refreshAndroidWidgetSnapshot', 'saveFrog', 'setFrog', 'removeTask', 'finishTask',
     'confirmAndroidWidgetFocusSession', 'refreshActiveFocusSession', 'startFocusSession', 'runFocusAction'];
+  if (saveActiveTasks) names.push('saveActive', 'startTask');
   vm.runInContext(names.map(functionSource).join('\n'), context);
   const hookStart = app.indexOf("document.addEventListener('visibilitychange'", app.indexOf('async function refreshAndroidWidgetSnapshot'));
   const hookEnd = app.indexOf('// Monday-start week.', hookStart);
@@ -140,6 +149,163 @@ test('the widget snapshot keeps score/countdown behavior and exposes only select
   assert.deepEqual(snapshot.countdowns[0], { id: 'trip', title: 'My trip', emoji: '✈️', color: '#C0376A',
     style: 'court-grid', startAt: instant - 1000, targetAt: instant + 1000 });
   assert.doesNotMatch(JSON.stringify(snapshot), /PRIVATE/);
+});
+
+test('Top 5 projection is bounded, literal and limited to active titles/start markers', () => {
+  const { context } = setup();
+  const tasks = [null, task(''), { ...task('PRIVATE FINISHED'), completedAt: instant },
+    { ...task('<b>First task</b>'), startedAt: null }, task('💗'.repeat(245)),
+    ...Array.from({ length: 5 }, (_, i) => task(`Task ${i + 3}`))];
+  const snapshot = plain(context.buildAndroidWidgetSnapshot(new Date(instant), {
+    log: [], topFive: { syncedAt: instant - 1000, tasks, pin: 'PRIVATE PIN' },
+  }));
+  assert.equal(snapshot.topFive.tasks.length, 5);
+  assert.deepEqual(snapshot.topFive.tasks[0], { title: '<b>First task</b>', started: false });
+  assert.equal(snapshot.topFive.tasks[1].title, '💗'.repeat(240));
+  assert.equal(snapshot.topFive.tasks[1].started, true);
+  assert.equal(snapshot.topFive.tasks[4].title, 'Task 5');
+  assert.equal(snapshot.topFive.syncedAt, instant - 1000);
+  assert.doesNotMatch(JSON.stringify(snapshot.topFive), /PRIVATE|category|points|note|startedAt|id/);
+  for (const startedAt of [null, '123', true, NaN, Infinity, -1, 0, instant + 1]) {
+    assert.equal(context.androidTopFiveSnapshot({ syncedAt: instant, tasks: [{ ...task(), startedAt }] }).topFive.tasks[0].started, false);
+  }
+  for (const value of [undefined, null, {}, { tasks: [] }, { tasks: {}, syncedAt: instant },
+    { tasks: [], syncedAt: instant + 1 }, { tasks: [], syncedAt: 0 }, { tasks: [], syncedAt: '123' }]) {
+    assert.deepEqual(plain(context.androidTopFiveSnapshot(value)), {});
+  }
+  assert.deepEqual(plain(context.androidTopFiveSnapshot({ tasks: [], syncedAt: instant })), { topFive: { syncedAt: instant, tasks: [] } });
+});
+
+test('Top 5 publishes adds, edits, starts, finishes and removal only after successful active saves', async () => {
+  const view = setup({ saveActiveTasks: true });
+  const c = view.context;
+  c.active = [{ ...task('First'), startedAt: null }, { ...task('Second', 'second'), startedAt: null }];
+  const first = c.saveActive();
+  assert.equal(view.messages.length, 0); await first;
+  assert.deepEqual(view.messages.at(-1).topFive.tasks, [{ title: 'First', started: false }, { title: 'Second', started: false }]);
+  c.active[0].title = 'Renamed'; await c.saveActive();
+  assert.equal(view.messages.at(-1).topFive.tasks[0].title, 'Renamed');
+  c.startTask('frog-task'); await c.activeSaveQueue;
+  assert.equal(view.messages.at(-1).topFive.tasks[0].started, true);
+  c.finishTask('frog-task'); await c.activeSaveQueue;
+  assert.deepEqual(view.messages.at(-1).topFive.tasks, [{ title: 'Second', started: false }]);
+  c.removeTask('second'); await c.activeSaveQueue;
+  assert.deepEqual(view.messages.at(-1).topFive.tasks, []);
+  assert.doesNotMatch(JSON.stringify(view.messages), /PRIVATE TASK NOTE/);
+});
+
+test('failed active saves cannot leak unsaved Top 5 edits into another widget publish', async () => {
+  const view = setup({ saveActiveTasks: true, requestPut: async () => { throw new Error('Offline'); } });
+  view.context.confirmedWidgetTopFive = { syncedAt: instant - 1000, tasks: [task('Saved title')] };
+  view.context.active = [task('UNSAVED')];
+  await view.context.saveActive();
+  assert.equal(view.errors.length, 1); assert.equal(view.messages.length, 0);
+  view.context.publishAndroidWidgetSnapshot();
+  assert.equal(view.messages.at(-1).topFive.tasks[0].title, 'Saved title');
+  assert.equal(view.messages.at(-1).topFive.syncedAt, instant - 1000);
+});
+
+test('active saves are serialized, snapshot mutable tasks, and publish only the newest confirmed list', async () => {
+  const first = deferred(), second = deferred();
+  let writes = 0;
+  const view = setup({ saveActiveTasks: true, requestPut: () => ++writes === 1 ? first.promise : second.promise });
+  view.context.active = [task('First version')];
+  view.context.saveActive(); await flush();
+  view.context.active[0].title = 'Latest version';
+  const latest = view.context.saveActive(); await flush();
+  assert.equal(writes, 1);
+  assert.equal(view.calls[0].body[0].title, 'First version');
+  first.resolve({}); await flush();
+  assert.equal(writes, 2); assert.equal(view.messages.length, 0);
+  assert.equal(view.calls[1].body[0].title, 'Latest version');
+  second.resolve({}); await latest;
+  assert.equal(view.messages.length, 1);
+  assert.equal(view.messages[0].topFive.tasks[0].title, 'Latest version');
+  assert.equal(view.context.activeSavesPending, 0);
+});
+
+test('pending active saves block foreground reads and newer saves invalidate an older read', async () => {
+  const put = deferred(), get = deferred();
+  const view = setup({ saveActiveTasks: true, requestPut: () => put.promise, requestGet: () => get.promise });
+  const refresh = view.context.refreshAndroidWidgetSnapshot();
+  view.context.active = [task('New saved task')];
+  const save = view.context.saveActive();
+  await view.context.refreshAndroidWidgetSnapshot();
+  assert.equal(view.calls.filter(call => call.method === 'GET').length, 1);
+  put.resolve({}); await save;
+  get.resolve({ frog: null, active: [task('Old server task')] }); await refresh;
+  assert.equal(view.messages.length, 1);
+  assert.equal(view.messages.at(-1).topFive.tasks[0].title, 'New saved task');
+
+  const pending = deferred();
+  const blocked = setup({ saveActiveTasks: true, requestPut: () => pending.promise });
+  blocked.context.active = [task()]; const saving = blocked.context.saveActive();
+  await blocked.context.refreshAndroidWidgetSnapshot();
+  assert.equal(blocked.calls.filter(call => call.method === 'GET').length, 0);
+  pending.resolve({}); await saving;
+});
+
+test('Top 5 foreground refresh uses server tasks without overwriting local edits and keeps tasks across midnight', async () => {
+  const view = setup({ requestGet: async () => ({ frog: null, active: [task('From another device')] }) });
+  view.context.active = [task('LOCAL DRAFT')];
+  await view.context.refreshAndroidWidgetSnapshot();
+  assert.equal(view.messages.at(-1).topFive.tasks[0].title, 'From another device');
+  assert.equal(view.context.active[0].title, 'LOCAL DRAFT');
+  const tomorrow = view.context.buildAndroidWidgetSnapshot(new Date(2026, 11, 13, 1));
+  assert.equal(tomorrow.topFive.tasks[0].title, 'From another device');
+  assert.equal(tomorrow.topFive.syncedAt, instant);
+});
+
+test('logout clears Top 5 and late active saves cannot restore it or clear a new session', async () => {
+  for (const fails of [false, true]) {
+    const pending = deferred();
+    const view = setup({ saveActiveTasks: true, requestPut: () => pending.promise });
+    view.context.active = [task('Old session task')];
+    const saving = view.context.saveActive(); await flush();
+    view.context.clearAndroidWidgetSnapshot();
+    assert.equal(view.context.confirmedWidgetTopFive, undefined);
+    if (fails) {
+      view.context.androidWidgetReady = true;
+      view.context.confirmedWidgetTopFive = { tasks: [task('New session')], syncedAt: instant };
+      pending.reject(Object.assign(new Error('Expired old session'), { status: 401 }));
+    } else pending.resolve({});
+    await saving;
+    assert.deepEqual(view.messages, [{ type: 'clear' }]);
+    assert.equal(view.logins.length, 0);
+    if (fails) assert.equal(view.context.confirmedWidgetTopFive.tasks[0].title, 'New session');
+  }
+  const demo = setup({ demo: true, saveActiveTasks: true });
+  demo.context.active = [task('Demo only')]; await demo.context.saveActive();
+  assert.equal(demo.demoSaves(), 1); assert.equal(demo.calls.length, 0); assert.equal(demo.messages.length, 0);
+});
+
+test('1% projection includes only today’s saved text and never leaks history or old plans', () => {
+  const { context } = setup();
+  const value = { dateKey: '2026-12-12', text: '<b>Try one example</b>', improved: 'PRIVATE REFLECTION', entries: ['PRIVATE HISTORY'] };
+  context.confirmAndroidWidgetDailyIntention(value);
+  assert.deepEqual(plain(context.buildAndroidWidgetSnapshot().dailyIntention), { dateKey: value.dateKey, text: value.text });
+  assert.doesNotMatch(JSON.stringify(context.buildAndroidWidgetSnapshot()), /PRIVATE/);
+  for (const bad of [undefined, null, {}, { ...value, dateKey: '2026-12-11' }, { ...value, dateKey: '2026-12-13' },
+    { ...value, text: 42 }, { ...value, text: 'a'.repeat(141) }, { ...value, text: '\uD800' }, { ...value, text: 'a\nb' }]) {
+    assert.deepEqual(plain(context.androidDailyIntentionSnapshot(bad)), {});
+  }
+  for (const text of ['', '💗'.repeat(140)]) {
+    assert.equal(context.androidDailyIntentionSnapshot({ ...value, text }).dailyIntention.text, text);
+  }
+  assert.equal(context.buildAndroidWidgetSnapshot(new Date(2026, 11, 13, 0, 1)).dailyIntention, undefined);
+});
+
+test('1% sync follows foreground refresh and clears on sign out without publishing to demo', async () => {
+  const value = { dateKey: '2026-12-12', text: 'A refreshed small step' };
+  const view = setup({ refreshIntention: async context => context.confirmAndroidWidgetDailyIntention(value) });
+  await view.context.refreshAndroidWidgetSnapshot();
+  assert.deepEqual(view.messages.at(-1).dailyIntention, value);
+  view.context.clearAndroidWidgetSnapshot();
+  assert.equal(view.context.confirmedWidgetDailyIntention, undefined);
+  view.context.confirmAndroidWidgetDailyIntention(value);
+  assert.deepEqual(view.messages.at(-1), { type: 'clear' });
+  const demo = setup({ demo: true }); demo.context.confirmAndroidWidgetDailyIntention(value);
+  assert.equal(demo.messages.length, 0);
 });
 
 test('frog projection rejects old dates and malformed states and preserves bounded Unicode text literally', () => {

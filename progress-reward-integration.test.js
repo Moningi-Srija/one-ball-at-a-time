@@ -61,7 +61,7 @@ async function setup({ classify = Rewards.rewardForChange, animate, save } = {})
   let sequence = 0;
   let stored = { id: '00000000-0000-4000-8000-000000000001', title: 'Read a little', unit: 'chapters',
     current: 24, target: 100, step: 1, style: 'bar', color: 'mint', note: '', revision: 0 };
-  const requests = [], toasts = [], classifications = [], animations = [];
+  const requests = [], toasts = [], classifications = [], animations = [], changes = [];
   const doc = { activeElement: null, createElement: tag => new Element(tag, doc) };
   const panel = doc.createElement('section'); panel.className = 'tab-panel active';
   doc.getElementById = id => id === 'tab-progress' ? panel : null;
@@ -78,6 +78,7 @@ async function setup({ classify = Rewards.rewardForChange, animate, save } = {})
   const api = mount({
     document: doc, demo: false, toast: message => toasts.push(message),
     onUnauthorized() { assert.fail('Unexpected authentication failure'); },
+    onChange: trackers => changes.push(JSON.parse(JSON.stringify(trackers))),
     async request(url, options = {}) {
       requests.push({ url, options });
       if (!options.method) return { trackers: [{ ...stored }] };
@@ -93,10 +94,22 @@ async function setup({ classify = Rewards.rewardForChange, animate, save } = {})
   });
   await api.open();
   const button = label => panel.querySelectorAll('button').find(node => node.getAttribute('aria-label') === label || node.textContent === label);
-  return { api, panel, requests, toasts, classifications, animations, button,
+  return { api, panel, requests, toasts, classifications, animations, changes, button,
     increment: () => button('Add 1 to Read a little').fire('click'),
     count: () => panel.querySelector('.progress-count strong').textContent };
 }
+
+test('confirmed progress loads and saves notify widgets, while failures and late saves after close do not', async () => {
+  const view = await setup();
+  assert.equal(view.changes.length, 1); assert.equal(view.changes[0][0].current, 24);
+  await view.increment(); assert.equal(view.changes.at(-1)[0].current, 25);
+  const failed = await setup({ save: async () => { throw new Error('Offline'); } });
+  await failed.increment(); assert.equal(failed.changes.length, 1);
+  let finish;
+  const late = await setup({ save: result => new Promise(resolve => { finish = () => resolve(result); }) });
+  const saving = late.increment(); late.api.close(); finish(); await saving;
+  assert.equal(late.changes.length, 1);
+});
 
 function assertSaved(ui, count) {
   assert.equal(ui.count(), String(count));

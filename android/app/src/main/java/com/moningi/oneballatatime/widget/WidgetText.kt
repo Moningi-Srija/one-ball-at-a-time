@@ -99,6 +99,58 @@ internal object WidgetText {
   fun lastSynced(epochMillis: Long, timeZone: String): String =
     "Synced ${targetDate(epochMillis, timeZone)}"
 
+  fun isCurrentCollectionDay(snapshot: WidgetSnapshot, dateKey: String, syncedAt: Long,
+    now: Long = System.currentTimeMillis(), currentTimeZone: String = ZoneId.systemDefault().id): Boolean =
+    isCurrentDaySnapshot(snapshot, now, currentTimeZone) &&
+      sameLocalDay(dateKey, snapshot.timeZone, now, currentTimeZone) &&
+      sameLocalDay(dateKey, snapshot.timeZone, syncedAt, currentTimeZone)
+
+  fun focusDuration(seconds: Long): String {
+    if (seconds in 1..59) return "<1m"
+    val minutes = seconds / 60
+    return if (minutes < 60) "${minutes}m" else "${minutes / 60}h ${minutes % 60}m"
+  }
+
+  fun rotatingNoteIndex(size: Int, widgetId: Int, offset: Int, now: Long = System.currentTimeMillis()): Int =
+    if (size <= 0) -1 else Math.floorMod(now / (4 * HOUR) + widgetId.toLong() + offset, size.toLong()).toInt()
+
+  // Active board tasks carry over until finished; do not erase them at midnight.
+  fun topFiveStatus(snapshot: WidgetSnapshot?): TopFiveStatus = when {
+    snapshot == null -> TopFiveStatus.SIGN_IN
+    snapshot.topFive == null -> TopFiveStatus.NEEDS_SYNC
+    snapshot.topFive.tasks.isEmpty() -> TopFiveStatus.EMPTY
+    else -> TopFiveStatus.READY
+  }
+
+  fun topFiveRow(task: TopFiveTaskSnapshot?, index: Int): String =
+    "${index + 1}.  " + (task?.let { (if (it.started) "▶ " else "") + it.title } ?: "—")
+
+  fun intentionStatus(
+    snapshot: WidgetSnapshot?,
+    now: Long = System.currentTimeMillis(),
+    currentTimeZone: String = ZoneId.systemDefault().id,
+  ): IntentionStatus {
+    if (snapshot == null) return IntentionStatus.SIGN_IN
+    val intention = snapshot.dailyIntention ?: return IntentionStatus.NEEDS_SYNC
+    if (!isCurrentDaySnapshot(snapshot, now, currentTimeZone) || intention.dateKey != snapshot.today?.dateKey ||
+      !sameLocalDay(intention.dateKey, snapshot.timeZone, snapshot.generatedAt, currentTimeZone)) {
+      return IntentionStatus.NEEDS_SYNC
+    }
+    return if (intention.text.isBlank()) IntentionStatus.NOT_SET else IntentionStatus.READY
+  }
+
+  /** Only a confirmed empty Focus session falls back; unknown/stale data must request a sync. */
+  fun taskDisplayMode(
+    configuredMode: WidgetMode,
+    snapshot: WidgetSnapshot?,
+    now: Long = System.currentTimeMillis(),
+    currentTimeZone: String = ZoneId.systemDefault().id,
+  ): WidgetMode =
+    if (configuredMode == WidgetMode.WORKING_ON &&
+      workingOnStatus(snapshot, now, currentTimeZone) == WorkingOnStatus.NOT_STARTED) {
+      WidgetMode.FROG
+    } else configuredMode
+
   fun taskDate(dateKey: String, locale: Locale = Locale.getDefault()): String =
     DateTimeFormatter.ofPattern("d MMM", locale).format(LocalDate.parse(dateKey))
 

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="WidgetPickerPaper">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">@drawable/widget_bg_notebook</item>
+    </style>
+    <style name="WidgetPickerContent">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:padding">14dp</item>
+    </style>
+    <style name="WidgetPickerText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">2</item>
+    </style>
+    <style name="WidgetPickerEyebrow" parent="WidgetPickerText">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">#A13C64</item>
+        <item name="android:textSize">11sp</item>
+    </style>
+    <style name="WidgetPickerHeadline" parent="WidgetPickerText">
+        <item name="android:layout_marginVertical">8dp</item>
+        <item name="android:fontFamily">serif</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">#3B2430</item>
+        <item name="android:textSize">24sp</item>
+    </style>
+    <style name="WidgetPickerCaption" parent="WidgetPickerText">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColor">#805C6D</item>
+        <item name="android:textSize">11sp</item>
+    </style>
+</resources>

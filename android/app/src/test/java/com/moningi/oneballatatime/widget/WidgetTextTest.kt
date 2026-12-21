@@ -8,6 +8,33 @@ import java.util.Locale
 
 class WidgetTextTest {
   @Test
+  fun intentionStatus_coversSavedEmptyUnsupportedAndSignedOut() {
+    val now = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli()
+    val snapshot = frogSnapshot().copy(dailyIntention = DailyIntentionSnapshot("2026-09-19", "Try one example"))
+    assertEquals(IntentionStatus.READY, WidgetText.intentionStatus(snapshot, now, "Asia/Kolkata"))
+    assertEquals(IntentionStatus.READY, WidgetText.intentionStatus(snapshot, now, "Asia/Calcutta"))
+    assertEquals(IntentionStatus.NOT_SET, WidgetText.intentionStatus(snapshot.copy(
+      dailyIntention = DailyIntentionSnapshot("2026-09-19", "")), now, "Asia/Kolkata"))
+    assertEquals(IntentionStatus.NEEDS_SYNC, WidgetText.intentionStatus(frogSnapshot(), now, "Asia/Kolkata"))
+    assertEquals(IntentionStatus.SIGN_IN, WidgetText.intentionStatus(null, now, "Asia/Kolkata"))
+  }
+
+  @Test
+  fun intentionStatus_doesNotPresentOldPlansAsTodaysIntention() {
+    val now = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli()
+    val snapshot = frogSnapshot().copy(dailyIntention = DailyIntentionSnapshot("2026-09-19", "Try one example"))
+    for (stale in listOf(
+      snapshot.copy(today = null), snapshot.copy(timeZone = "not-a-zone"),
+      snapshot.copy(generatedAt = now - 86_400_000L),
+      snapshot.copy(dailyIntention = DailyIntentionSnapshot("2026-09-18", "Old plan")),
+      snapshot.copy(today = snapshot.today!!.copy(dayEndsAt = now)),
+    )) assertEquals(IntentionStatus.NEEDS_SYNC, WidgetText.intentionStatus(stale, now, "Asia/Kolkata"))
+    assertEquals(IntentionStatus.NEEDS_SYNC, WidgetText.intentionStatus(snapshot,
+      Instant.parse("2026-09-19T18:30:00Z").toEpochMilli(), "Asia/Kolkata"))
+    assertEquals(IntentionStatus.NEEDS_SYNC, WidgetText.intentionStatus(snapshot, now, "America/New_York"))
+  }
+
+  @Test
   fun countdownHeadline_usesOneDotPerCalendarDayStyleRounding() {
     val day = 86_400_000L
     assertEquals("69 days left", WidgetText.countdownHeadline(68 * day + 1, 0))
@@ -136,6 +163,75 @@ class WidgetTextTest {
     workingOn = WorkingOnSnapshot("Understand one example", Instant.parse("2026-09-19T05:50:00Z").toEpochMilli(), false),
     workingOnSupported = true,
   )
+
+  @Test
+  fun taskDisplayMode_keepsRunningAndPausedFocusAheadOfFrog() {
+    val now = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli()
+    val running = workingOnSnapshot()
+    val paused = running.copy(workingOn = running.workingOn!!.copy(paused = true))
+    for (snapshot in listOf(running, paused)) {
+      assertEquals(WidgetMode.WORKING_ON, WidgetText.taskDisplayMode(WidgetMode.WORKING_ON, snapshot, now, "Asia/Kolkata"))
+    }
+  }
+
+  @Test
+  fun taskDisplayMode_fallsBackToFrogWhenFocusIsConfirmedEmpty() {
+    val now = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli()
+    val emptyFocus = workingOnSnapshot().copy(workingOn = null)
+    val cases = listOf(
+      emptyFocus to FrogStatus.READY,
+      emptyFocus.copy(frog = emptyFocus.frog!!.copy(completed = true)) to FrogStatus.COMPLETED,
+      emptyFocus.copy(frog = null) to FrogStatus.NOT_SET,
+      emptyFocus.copy(frog = emptyFocus.frog.copy(dateKey = "2026-09-18")) to FrogStatus.NEEDS_SYNC,
+      emptyFocus.copy(frog = null, frogSupported = false) to FrogStatus.NEEDS_SYNC,
+    )
+    for ((snapshot, expectedFrogStatus) in cases) {
+      assertEquals(WidgetMode.FROG, WidgetText.taskDisplayMode(WidgetMode.WORKING_ON, snapshot, now, "Asia/Kolkata"))
+      assertEquals(expectedFrogStatus, WidgetText.frogStatus(snapshot, now, "Asia/Kolkata"))
+    }
+  }
+
+  @Test
+  fun taskDisplayMode_switchesBackToFocusWhenAnotherSessionStarts() {
+    val now = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli()
+    val running = workingOnSnapshot()
+    val ended = running.copy(workingOn = null)
+    val next = running.copy(workingOn = running.workingOn!!.copy(title = "Test the next example"))
+    val actual = listOf(running, ended, next, ended).map {
+      WidgetText.taskDisplayMode(WidgetMode.WORKING_ON, it, now, "Asia/Kolkata")
+    }
+    assertEquals(listOf(WidgetMode.WORKING_ON, WidgetMode.FROG, WidgetMode.WORKING_ON, WidgetMode.FROG), actual)
+  }
+
+  @Test
+  fun taskDisplayMode_doesNotMistakeUnknownOrStaleFocusForAnEmptySession() {
+    val now = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli()
+    val emptyFocus = workingOnSnapshot().copy(workingOn = null)
+    val unavailable = listOf(
+      null,
+      emptyFocus.copy(workingOnSupported = false),
+      emptyFocus.copy(today = null),
+      emptyFocus.copy(generatedAt = now - 86_400_000),
+      emptyFocus.copy(today = emptyFocus.today!!.copy(dayEndsAt = now)),
+      emptyFocus.copy(timeZone = "not-a-zone"),
+    )
+    for (snapshot in unavailable) {
+      assertEquals(WidgetMode.WORKING_ON, WidgetText.taskDisplayMode(WidgetMode.WORKING_ON, snapshot, now, "Asia/Kolkata"))
+    }
+    assertEquals(WidgetMode.WORKING_ON, WidgetText.taskDisplayMode(WidgetMode.WORKING_ON, emptyFocus,
+      Instant.parse("2026-09-19T18:30:00Z").toEpochMilli(), "Asia/Kolkata"))
+    assertEquals(WidgetMode.WORKING_ON, WidgetText.taskDisplayMode(WidgetMode.WORKING_ON, emptyFocus, now, "America/New_York"))
+  }
+
+  @Test
+  fun taskDisplayMode_preservesExplicitScoreCountdownAndFrogOnlyModes() {
+    val now = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli()
+    for (mode in listOf(WidgetMode.TODAY, WidgetMode.COUNTDOWN, WidgetMode.FROG, WidgetMode.TODAY_INTENTION)) {
+      for (snapshot in listOf(null, workingOnSnapshot(), workingOnSnapshot().copy(workingOn = null))) {
+        assertEquals(mode, WidgetText.taskDisplayMode(mode, snapshot, now, "Asia/Kolkata"))
+      }
+    }
+  }
 
   private fun frogSnapshot(): WidgetSnapshot = WidgetSnapshot(
     generatedAt = Instant.parse("2026-09-19T06:00:00Z").toEpochMilli(),

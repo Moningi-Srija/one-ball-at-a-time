@@ -125,7 +125,7 @@
     return { days, capped };
   }
 
-  function mount({ document: doc, demo, request, toast, onUnauthorized }) {
+  function mount({ document: doc, demo, request, toast, onUnauthorized, onChange = () => {} }) {
     const win = doc.defaultView;
     const panel = doc.getElementById('tab-progress');
     const uuid = () => win.crypto.randomUUID();
@@ -139,6 +139,7 @@
     let error = '', floatingId = null, chart = null, historyId = null, historyEvents = [], historyTruncated = false, historyTotal = 0;
     let dialog = null, dialogReturnFocus = null;
     let stopReward = null;
+    let generation = 0, requestedTrackerId = null;
     const seenRewards = new Set();
     const Rewards = win.ProgressRewards;
     const floating = win.ProgressFloating.create({
@@ -180,19 +181,35 @@
     }
     async function open() {
       if (loading || busy || pending) { render(); return; }
+      const epoch = generation;
       loading = true; error = ''; render(); syncFloating();
-      try { trackers = (await send('/api/progress')).trackers; loaded = true; }
-      catch (err) { error = 'Could not load your progress. Check your connection and refresh.'; if (err.status === 401) onUnauthorized(); }
-      finally { loading = false; render(); syncFloating(); }
+      try {
+        const result = await send('/api/progress');
+        if (epoch !== generation) return;
+        trackers = result.trackers; loaded = true; onChange(trackers);
+      }
+      catch (err) { if (epoch !== generation) return; error = 'Could not load your progress. Check your connection and refresh.'; if (err.status === 401) onUnauthorized(); }
+      finally {
+        if (epoch === generation) {
+          loading = false; render(); syncFloating();
+          if (requestedTrackerId && !error) {
+            const tracker = trackers.find(item => item.id === requestedTrackerId);
+            requestedTrackerId = null;
+            if (tracker) editCount(tracker); else toast('That tracker is no longer available. Choose another goal.');
+          }
+        }
+      }
     }
     async function perform(operation) {
       if (busy) return false;
+      const epoch = generation;
       const returnKey = focusKey(doc.activeElement) || (operation.close ? focusKey(dialogReturnFocus) : null);
       const before = trackers.find(item => item.id === operation.id);
       let savedReward = null;
       busy = true; pending = operation; error = ''; render(); syncFloating();
       try {
         const result = await send(operation.url, operation.options);
+        if (epoch !== generation) return false;
         if (result.event && !seenRewards.has(result.event.id)) {
           let detail = null;
           try { detail = Rewards.rewardForChange(before, result.tracker, result.event); }
@@ -209,10 +226,12 @@
           if (historyId === operation.remove) closeDialog();
         }
         pending = null;
+        onChange(trackers);
         if (operation.close) closeDialog();
         toast(savedReward ? `${savedReward.detail.title} ${savedReward.detail.message}` : operation.message);
         return true;
       } catch (err) {
+        if (epoch !== generation) return false;
         if (err.payload?.tracker) updateTracker(err.payload.tracker);
         if (err.status && err.status < 500) {
           pending = null;
@@ -225,6 +244,7 @@
         toast(error);
         return false;
       } finally {
+        if (epoch !== generation) return false;
         busy = false; render(); syncFloating(savedReward); restoreFocus(returnKey);
         if (savedReward && panel.classList.contains('active')) {
           const card = [...panel.querySelectorAll('.progress-card')].find(item => item.dataset.trackerId === savedReward.after.id);
@@ -459,7 +479,14 @@
     }
     win.addEventListener('pagehide', () => { stopReward?.(); floating.close(); });
     win.addEventListener('focus', () => { if (loaded && panel.classList.contains('active') && !dialog) open(); });
-    return { open, resetDemo: () => demoStore?.reset(), close: () => { stopReward?.(); floating.close(); closeDialog(); } };
+    return { open, openTracker: id => {
+      if (!Logic.validateTrackerId(id).ok) return;
+      requestedTrackerId = id;
+      return open();
+    }, resetDemo: () => demoStore?.reset(), close: () => {
+      generation++; trackers = []; loaded = false; loading = false; busy = false; pending = null;
+      requestedTrackerId = null; stopReward?.(); floating.close(); closeDialog();
+    } };
   }
   return { mount, createDemoStore, dailyChanges, DEMO_KEY };
 });

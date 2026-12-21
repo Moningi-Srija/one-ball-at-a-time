@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="4dp">
+    <FrameLayout
+        android:id="@+id/widget_surface"
+        style="@style/WidgetPickerPaper">
+        <ImageView
+            android:id="@+id/widget_grid_overlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_grid_notebook" />
+        <LinearLayout style="@style/WidgetPickerContent">
+            <TextView
+                android:id="@+id/widget_eyebrow"
+                style="@style/WidgetPickerEyebrow"
+                android:text="@string/widget_top_five_heading" />
+            <TextView
+                android:id="@+id/widget_subtitle"
+                style="@style/WidgetPickerCaption"
+                android:layout_marginTop="4dp"
+                android:text="@string/widget_top_five_hint" />
+            <TextView android:id="@+id/widget_task_1" style="@style/WidgetTopFiveRow" android:text="@string/widget_top_five_preview_1" />
+            <TextView android:id="@+id/widget_task_2" style="@style/WidgetTopFiveRow" android:text="@string/widget_top_five_preview_2" />
+            <TextView android:id="@+id/widget_task_3" style="@style/WidgetTopFiveRow" android:text="@string/widget_top_five_preview_3" />
+            <TextView android:id="@+id/widget_task_4" style="@style/WidgetTopFiveRow" android:text="@string/widget_top_five_preview_4" />
+            <TextView android:id="@+id/widget_task_5" style="@style/WidgetTopFiveRow" android:text="@string/widget_top_five_preview_5" />
+            <TextView
+                android:id="@+id/widget_footer"
+                style="@style/WidgetPickerCaption"
+                android:maxLines="1"
+                android:layout_marginTop="4dp"
+                android:text="@string/widget_task_preview_footer" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

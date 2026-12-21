@@ -1,0 +1,59 @@
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.WidgetCollections = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const text = (value, max, multiline = false) => typeof value === 'string'
+    ? Array.from(value.replace(multiline ? /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g : /[\u0000-\u001f\u007f-\u009f]/g, ' ')
+      .replace(/[\ud800-\udfff]/gu, ' ').trim()).slice(0, max).join('') : '';
+  const stamp = (now, items) => ({ syncedAt: now.getTime(), items });
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function progress(trackers, now = new Date()) {
+    if (!Array.isArray(trackers) || trackers.length > 100) return undefined;
+    const seen = new Set(), items = [];
+    for (const tracker of trackers) {
+      if (!tracker || !uuid.test(tracker.id || '') || seen.has(tracker.id)) return undefined;
+      const title = text(tracker.title, 120), unit = text(tracker.unit, 40);
+      if (!title || ![tracker.current, tracker.target].every(value => typeof value === 'number'
+        && Number.isFinite(value) && value >= 0 && value <= 1e9 && Number(value.toFixed(2)) === value)
+        || tracker.target <= 0) return undefined;
+      seen.add(tracker.id);
+      items.push({ id: tracker.id, title, unit, current: tracker.current, target: tracker.target,
+        style: tracker.style === 'ring' ? 'ring' : 'bar' });
+    }
+    return stamp(now, items);
+  }
+  function notes(reminders, now = new Date()) {
+    if (!Array.isArray(reminders?.notes) || reminders.notes.length > 30) return undefined;
+    const seen = new Set(), items = [];
+    for (const note of reminders.notes) {
+      const id = text(note?.id, 100), value = text(note?.text, 1000, true);
+      if (!id || !value || seen.has(id)) return undefined;
+      seen.add(id); items.push({ id, text: value });
+    }
+    return stamp(now, items);
+  }
+  function study(calendar, dateKey, now = new Date()) {
+    if (!Array.isArray(calendar?.goals)) return undefined;
+    const goals = calendar.goals.filter(goal => goal.date === dateKey);
+    if (goals.some(goal => !text(goal.title, 160) || typeof goal.completed !== 'boolean')) return undefined;
+    return { syncedAt: now.getTime(), dateKey, total: goals.length,
+      completed: goals.filter(goal => goal.completed).length,
+      items: [...goals].sort((a, b) => Number(a.completed) - Number(b.completed)).slice(0, 5)
+        .map(goal => ({ title: text(goal.title, 160), completed: goal.completed })) };
+  }
+  function focus(sessions, dateKey, secondsForSaving, sessionDateKey, now = new Date()) {
+    if (!Array.isArray(sessions)) return undefined;
+    let seconds = 0, count = 0;
+    for (const session of sessions) {
+      if (session?.status !== 'finished' || sessionDateKey(session) !== dateKey) continue;
+      const value = secondsForSaving(session, session.elapsedSeconds);
+      if (!Number.isFinite(value) || value < 0) return undefined;
+      seconds += value; count++;
+    }
+    if (!Number.isSafeInteger(seconds)) return undefined;
+    return { syncedAt: now.getTime(), dateKey, seconds, count };
+  }
+  return { progress, notes, study, focus };
+}));

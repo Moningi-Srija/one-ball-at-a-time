@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/WidgetPickerPaper">
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_grid_notebook" />
+    <LinearLayout style="@style/WidgetPickerContent">
+        <TextView style="@style/WidgetPickerEyebrow" android:text="@string/widget_life_preview_heading" />
+        <TextView style="@style/WidgetPickerHeadline" android:text="@string/widget_life_preview_points" />
+        <TextView style="@style/WidgetPickerCaption" android:text="@string/widget_life_preview_wins" />
+        <ProgressBar
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="8dp"
+            android:max="100"
+            android:progress="0"
+            android:progressBackgroundTint="#F4D7E2"
+            android:progressTint="#D43F73" />
+    </LinearLayout>
+</FrameLayout>
