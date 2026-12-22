@@ -242,6 +242,12 @@
       <span class="goal-calendar-note">A visible plan is easier to begin.</span>
     </div>
 
+    <div class="dp-view-switch" role="group" aria-label="Calendar view">
+      <button class="btn ghost" type="button" data-goal-view="month" aria-pressed="true">Month view</button>
+      <button class="btn ghost" type="button" data-goal-view="day" aria-pressed="false">Day view · time blocks</button>
+    </div>
+    <div id="dayPlan" hidden></div>
+    <div id="goalMonthView">
     <form class="goal-range-card" id="goalCalendarRangeForm" novalidate>
       <div class="goal-range-copy">
         <span class="goal-range-number">01</span>
@@ -268,6 +274,7 @@
     </div>
 
     <div class="goal-calendar-months" id="goalCalendarMonths"></div>
+    </div>
   </section>
 
   <!-- COUNTDOWNS -->
@@ -1018,6 +1025,8 @@
 <script src="/winter-arc-logic.js"></script>
 <script src="/board-slots.js"></script>
 <script src="/goal-calendar-logic.js"></script>
+<script src="/day-plan-logic.js"></script>
+<script src="/day-plan.js"></script>
 <script src="/notes-logic.js"></script>
 <script src="/cp-notebook.js"></script>
 <script src="/progress-logic.js"></script>

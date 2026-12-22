@@ -38,6 +38,7 @@ async function init() {
       slotSettings: defaultSlotSettings(),
       // The first browser visit initializes this from the owner's local calendar day.
       goalCalendar: null,
+      dayPlan: null,
       reminders: null,
       frog: null,
     };
@@ -301,6 +302,10 @@ async function compareAndSetState(key, expectedRevision, value) {
 
 function compareAndSetGoalCalendar(expectedRevision, value) {
   return compareAndSetState('goalCalendar', expectedRevision, value);
+}
+
+function compareAndSetDayPlan(expectedRevision, value) {
+  return compareAndSetState('dayPlan', expectedRevision, value);
 }
 
 function compareAndSetReminders(expectedRevision, value) {
@@ -659,6 +664,7 @@ module.exports = {
   getState,
   setState,
   compareAndSetGoalCalendar,
+  compareAndSetDayPlan,
   compareAndSetReminders,
   compareAndSetSlotSettings,
   listExpenses,

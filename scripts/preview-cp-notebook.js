@@ -7,6 +7,8 @@ const root = path.join(__dirname, '..');
 const routes = new Map([
   ['/demo', 'index.html'],
   ['/cp-notes.json', 'data/cp-notes.public.json'],
+  ['/day-plan-logic.js', 'day-plan-logic.js'],
+  ['/day-plan.js', 'day-plan.js'],
   ...['app.js', 'style.css', 'board-slots.js', 'cp-notebook.js', 'progress.js', 'progress-logic.js', 'progress-rewards.js', 'progress-floating.js', 'laptop.js', 'laptop-logic.js', 'focus-sound.js', 'daily-growth-logic.js', 'daily-growth.js', 'widget-collections.js', 'notes-logic.js', 'goal-calendar-logic.js', 'winter-arc-logic.js', 'sw.js', 'offline.html', 'demo-manifest.webmanifest'].map(file => [`/${file}`, file]),
   ...['manifest-loader.js', 'app-icon-192.png', 'app-icon-512.png', 'apple-touch-icon.png'].map(file => [`/assets/${file}`, `assets/${file}`]),
 ]);

@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.join(__dirname, 'android/app/src/main');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const manifest = read('AndroidManifest.xml');
-const receivers = [...manifest.matchAll(/<receiver\b[\s\S]*?<\/receiver>/g)].map(match => match[0]);
+const receivers = [...manifest.matchAll(/<receiver\b[\s\S]*?<\/receiver>/g)].map(match => match[0]).filter(receiver => receiver.includes('android.appwidget.provider'));
 const kotlin = file => read(`java/com/moningi/oneballatatime/widget/${file}.kt`);
 
 const entries = [

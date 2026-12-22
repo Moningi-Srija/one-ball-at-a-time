@@ -84,7 +84,7 @@ function setup({ demo = false, enabled = true, supported = true, save } = {}) {
     updateFocusFloatingControls() {}, updateFocusDocumentTitle() {},
     activeFocusDisplay: () => ({ label: 'Time remaining', value: '24:29', caption: '', progress: 0.02, elapsed: 31, reached: false }),
     showToast: value => calls.push({ type: 'toast', value }),
-    progressUI: { close() {} }, laptopUI: { close() {} }, dailyGrowthUI: { close() {} },
+    progressUI: { close() {} }, laptopUI: { close() {} }, dailyGrowthUI: { close() {} }, dayPlanUI: { close() {} },
     clearAndroidWidgetSnapshot() {},
     androidWidgetEpoch: 0, focusSessionRevision: 0,
     confirmAndroidWidgetFocusSession() {},

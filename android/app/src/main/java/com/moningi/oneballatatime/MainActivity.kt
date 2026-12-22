@@ -1,10 +1,14 @@
 package com.moningi.oneballatatime
 
 import android.annotation.SuppressLint
+import android.Manifest
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.provider.Settings
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -14,6 +18,7 @@ import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -24,16 +29,22 @@ import androidx.webkit.WebViewClientCompat
 import androidx.webkit.WebViewFeature
 import com.moningi.oneballatatime.widget.OneBallWidgetProvider
 import com.moningi.oneballatatime.widget.WidgetStore
+import com.moningi.oneballatatime.planner.PlannerReminders
+import org.json.JSONObject
 
 /**
  * A deliberately small native shell around the private One Ball at a Time site.
  *
- * Authentication stays inside WebView's cookie jar. The only data allowed across the
- * JavaScript bridge is the sanitized widget snapshot parsed by [WidgetStore].
+ * Authentication stays in WebView's cookie jar. Widgets accept validated snapshots;
+ * the planner accepts only fixed commands and fetches its own authenticated data.
  */
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var webViewDestroyed = false
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) PlannerReminders.enable(applicationContext)
+        Toast.makeText(this, if (granted) "Reminders enabled. Syncing your plan…" else "Notifications stay off. You can enable them later.", Toast.LENGTH_LONG).show()
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,6 +84,7 @@ class MainActivity : ComponentActivity() {
         }
 
         installWidgetBridge()
+        installPlannerBridge()
         setContentView(webView)
         onBackPressedDispatcher.addCallback(
             this,
@@ -103,6 +115,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (!::webView.isInitialized || webViewDestroyed) return
         webView.onResume()
+        if (PlannerReminders.enabled(applicationContext)) PlannerReminders.refresh(applicationContext)
         val page = webView.url?.toUri() ?: return
         if (isAllowedAppUrl(page) && page.path == "/") {
             // The web app owns authenticated fetching and save/race guards.
@@ -124,6 +137,7 @@ class MainActivity : ComponentActivity() {
         if (::webView.isInitialized) {
             if (!webViewDestroyed && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                 WebViewCompat.removeWebMessageListener(webView, WIDGET_BRIDGE_NAME)
+                WebViewCompat.removeWebMessageListener(webView, PLANNER_BRIDGE_NAME)
             }
             if (!webViewDestroyed) webView.destroy()
         }
@@ -143,6 +157,7 @@ class MainActivity : ComponentActivity() {
             if (!isAllowedAppUrl(sourcePage) || sourcePage.path != "/") return@addWebMessageListener
             val data = message.data ?: return@addWebMessageListener
             val changed = if (WidgetStore.isClearMessage(data)) {
+                PlannerReminders.disable(applicationContext)
                 WidgetStore.clearSnapshot(applicationContext)
             } else {
                 WidgetStore.saveSnapshot(applicationContext, data)
@@ -151,6 +166,45 @@ class MainActivity : ComponentActivity() {
                 OneBallWidgetProvider.updateAll(applicationContext)
             }
         }
+    }
+
+    private fun installPlannerBridge() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        WebViewCompat.addWebMessageListener(webView, PLANNER_BRIDGE_NAME, setOf(APP_ORIGIN)) { sourceView, message, sourceOrigin, isMainFrame, _ ->
+            if (!isMainFrame || sourceOrigin.toString() != APP_ORIGIN) return@addWebMessageListener
+            val page = sourceView.url?.toUri() ?: return@addWebMessageListener
+            if (!isAllowedAppUrl(page) || page.path != "/") return@addWebMessageListener
+            val raw = message.data ?: return@addWebMessageListener
+            if (raw.length > 100) return@addWebMessageListener
+            val action = runCatching { JSONObject(raw).getString("action") }.getOrNull() ?: return@addWebMessageListener
+            when (action) {
+                "enable" -> AlertDialog.Builder(this)
+                    .setTitle("Enable phone reminders?")
+                    .setMessage("Your phone will check your saved plan in the background using your existing sign-in. Upcoming blocks can notify you while the app is closed. Android may delay sync; open the app after last-minute laptop edits. Offline alerts are skipped. You can turn this off anytime.")
+                    .setNegativeButton("Not now", null)
+                    .setPositiveButton("Enable") { _, _ ->
+                        CookieManager.getInstance().flush()
+                        if (Build.VERSION.SDK_INT >= 33 && !PlannerReminders.allowed(this)) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else { PlannerReminders.enable(applicationContext); showReminderStatus() }
+                    }.show()
+                "disable", "clear" -> PlannerReminders.disable(applicationContext)
+                "sync" -> if (PlannerReminders.enabled(applicationContext)) PlannerReminders.refresh(applicationContext)
+                "status" -> showReminderStatus()
+                "exact" -> if (Build.VERSION.SDK_INT >= 31 && !PlannerReminders.exact(this)) {
+                    AlertDialog.Builder(this).setTitle("Precise calendar reminders")
+                        .setMessage("Allow Alarms & reminders in Android so time-block alerts can be scheduled precisely. Internet is still needed to verify your latest plan.")
+                        .setNegativeButton("Not now", null)
+                        .setPositiveButton("Open settings") { _, _ ->
+                            runCatching { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:$packageName".toUri())) }
+                        }.show()
+                } else showReminderStatus()
+            }
+        }
+    }
+
+    private fun showReminderStatus() {
+        AlertDialog.Builder(this).setTitle("Phone reminders").setMessage(PlannerReminders.status(this))
+            .setPositiveButton("OK", null).show()
     }
 
     private fun urlForIntent(intent: Intent): String {
@@ -171,6 +225,10 @@ class MainActivity : ComponentActivity() {
             countdownId?.let { appendQueryParameter("countdown", it) }
             if (requestedTab == "focus-today") appendQueryParameter("period", "day")
             if (requestedTab == "goal-calendar") appendQueryParameter("day", "today")
+            if (requestedTab == "goal-calendar" && intent.getBooleanExtra(EXTRA_PLAN_DAY_VIEW, false)) {
+                appendQueryParameter("view", "day")
+                intent.getStringExtra(EXTRA_PLAN_BLOCK)?.take(100)?.let { appendQueryParameter("block", it) }
+            }
             val itemId = intent.getStringExtra(EXTRA_ITEM_ID)?.take(100)
             if (requestedTab == "progress" && itemId != null && Regex("^[0-9a-fA-F-]{36}$").matches(itemId)) appendQueryParameter("tracker", itemId)
             if (requestedTab == "notes" && itemId != null) appendQueryParameter("note", itemId)
@@ -215,6 +273,9 @@ class MainActivity : ComponentActivity() {
         const val APP_ORIGIN = "https://$APP_HOST"
         const val APP_URL = "$APP_ORIGIN/"
         const val WIDGET_BRIDGE_NAME = "oneBallWidget"
+        const val PLANNER_BRIDGE_NAME = "oneBallPlanner"
+        const val EXTRA_PLAN_BLOCK = "one_ball_plan_block"
+        const val EXTRA_PLAN_DAY_VIEW = "one_ball_plan_day_view"
         const val EXTRA_TAB = "one_ball_target_tab"
         const val EXTRA_COUNTDOWN_ID = "one_ball_countdown_id"
         const val EXTRA_ITEM_ID = "one_ball_widget_item_id"

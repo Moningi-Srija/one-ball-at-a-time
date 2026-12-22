@@ -1168,7 +1168,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.classList.add('active');
     document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
     if (btn.dataset.tab === 'board') { renderBoard(true); laptopUI.open(); dailyGrowthUI.open(); }
-    if (btn.dataset.tab === 'goal-calendar') renderGoalCalendar();
+    if (btn.dataset.tab === 'goal-calendar') { renderGoalCalendar(); dayPlanUI.open(); }
     if (btn.dataset.tab === 'countdowns') renderCountdowns();
     if (btn.dataset.tab === 'notes') {
       renderReminders();
@@ -1226,6 +1226,9 @@ function applyDeepLinkFromQuery() {
   tabButton.click();
 
   if (requestedTab === 'progress') { progressUI.openTracker(params.get('tracker')); return; }
+  if (requestedTab === 'goal-calendar' && params.get('view') === 'day') {
+    dayPlanUI.showDay(params.get('date'), params.get('block')); return;
+  }
   if (requestedTab === 'goal-calendar' && params.get('day') === 'today') {
     selectedGoalDate = goalTodayKey(); renderGoalCalendar(); return;
   }
@@ -7036,6 +7039,23 @@ const dailyGrowthUI = window.DailyGrowthUI.mount({
   onChange: confirmAndroidWidgetDailyIntention,
   onUnauthorized: () => showLogin('Your session expired. Sign in to load your daily check-in again.'),
 });
+const dayPlanUI = window.DayPlanUI.mount({
+  document, demo: DEMO_MODE, request: apiRequest, toast: showToast,
+  getState: () => ({ active, log, goalCalendar }),
+  onUnauthorized: () => showLogin('Your session expired. Sign in to load your day plan again.'),
+  startFocus: block => {
+    if (activeFocusSession || focusLoadError || focusActionPending) {
+      document.querySelector('[data-tab="focus"]').click();
+      showToast(activeFocusSession ? 'Your current Focus session is still open. Finish or discard it before starting this block.' : 'Please reload Focus before starting.');
+      return;
+    }
+    Object.assign(focusDraft, { mode: 'countdown', durationSource: 'custom', customMinutes: String(block.durationMinutes),
+      plannedMinutes: block.durationMinutes, label: block.title.slice(0, 120), category: block.category || '', note: '' });
+    document.querySelector('[data-tab="focus"]').click();
+    // Reuse the existing start/validation path; moving blocks never edits sessions.
+    document.getElementById('focusStartForm')?.requestSubmit();
+  },
+});
 
 function configureDemoUi() {
   if (!DEMO_MODE) return;
@@ -7051,6 +7071,7 @@ resetDemoButton.addEventListener('click', () => {
   progressUI.resetDemo();
   laptopUI.resetDemo();
   dailyGrowthUI.resetDemo();
+  dayPlanUI.resetDemo();
   window.location.reload();
 });
 
@@ -7061,6 +7082,7 @@ function showLogin(message) {
   progressUI.close();
   laptopUI.close();
   dailyGrowthUI.close();
+  dayPlanUI.close();
   if (message) {
     sessionNotice.textContent = message;
     sessionNotice.classList.add('show');
