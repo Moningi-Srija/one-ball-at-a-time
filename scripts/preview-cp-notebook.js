@@ -9,6 +9,8 @@ const routes = new Map([
   ['/studio-theme.css', 'studio-theme.css'],
   ['/cp-discovery.css', 'cp-discovery.css'],
   ['/cp-learning.js', 'cp-learning.js'],
+  ['/cp-sync-logic.js', 'cp-sync-logic.js'],
+  ['/cp-progress-sync.js', 'cp-progress-sync.js'],
   ['/studio-charts.js', 'studio-charts.js'],
   ['/cp-notes.json', 'data/cp-notes.public.json'],
   ['/day-plan-logic.js', 'day-plan-logic.js'],

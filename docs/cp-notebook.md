@@ -15,11 +15,11 @@ has been explored. Search, topic chips, the topic dropdown and the Saved view
 filter both the deck and the full-width reading collection. Home's rotating
 reminder remains independent; its Read action opens the exact idea fully.
 
-Saved cards and the motion preference use browser-local storage, **not the
-database**. Only stable IDs and the motion flag are stored; no note text is
-copied. Demo and private-app preferences have separate keys. Saves do not sync
-between browsers/devices, and a storage-denied browser explicitly reports that
-saves last only for the visit. Missing/archived IDs never produce cached cards.
+Saved cards in the signed-in private app sync through the existing PostgreSQL
+database, together with reading and understanding marks. Only stable IDs and
+dates are stored; no note text is copied. The motion preference stays local to
+each browser. The public demo stays browser-local and never reads or writes
+private progress. Missing/archived IDs never produce cached cards.
 
 Motion is interaction-triggered (deck entrance, reveal, save feedback, reading
 expansion and reading marks), with no automatic card rotation or timed tests. The Motion
@@ -33,7 +33,7 @@ and [user control / reduced motion](https://web.dev/learn/accessibility/motion).
 These inform the interaction, not a claim that this interface has been proven to
 improve retention for this particular notebook.
 
-## CP bookshelf and reading progress (browser-local)
+## CP bookshelf and reading progress
 
 Each topic becomes a book with unique ideas read / total and a separate
 understood count. Select a book to explore that topic; expand the shelf to see
@@ -53,18 +53,62 @@ The shelf styling takes inspiration from the interactive bookshop concept in
 - Day boundaries follow the device's calendar timezone. Focus/visibility changes,
   storage events and a midnight check refresh the displayed progress.
 
-Reading progress is stored **in this browser only**, not in the database, so marks
-do not sync to a phone or another browser. Clearing browser storage loses them.
-Demo/private marks are isolated. `cp-learning.js` uses one atomic localStorage key
-per ID/day and per understood ID (`one-ball-cp-learning-v1:<namespace>:`), avoiding
-shared-snapshot overwrites across tabs. Only IDs and dates are retained, not note
-text. Historical points retain retired IDs, but retired cards never reappear and
-understood/shelf counts use only the current imported collection. Storage failures
-are shown explicitly and failed writes do not award points.
+The signed-in private app shares reading marks, saved ideas and Got it marks
+across the laptop, phone browser and Android WebView. Points and streaks are
+derived from the shared reading history, not separately incremented counters.
+Historical points retain retired IDs, but retired cards never reappear and
+understood/shelf counts use only the current imported collection.
+
+### Preserving existing browser progress
+
+After deploying this update, **open the signed-in private app once in every
+browser/device that has old progress**. Do not clear its storage before that.
+Each browser freezes a migration backup, then imports its existing reads,
+understood marks and saved IDs in retryable batches. Imports merge missing marks;
+they do not replace the database. The same ID/day counts once even if several
+devices import it. An intentional Undo/unsave in the database takes precedence
+over an older browser's import, so removed marks are not resurrected.
+
+Original `one-ball-cp-learning-v1:private:` keys and the old saved-ideas preference
+are kept intact as a backup. `one-ball-cp-cloud-migration-v1:private` records the
+frozen import and its completion. A lost response or interrupted batch can retry
+safely. A storage failure blocks migration rather than discarding existing data.
+Once imported successfully, clearing browser storage does not delete DB progress.
+Old progress on a device that has not opened the update cannot be imported yet.
+
+The demo still uses `cp-learning.js`'s localStorage store in the separate `demo`
+namespace; clearing demo storage loses only demo marks. It never migrates into
+the private database.
+
+### Sync behavior and implementation
+
+- Private syncing starts only after authentication, and stops/clears visible
+  private progress on sign-out. All three progress API routes require auth.
+- Opening CP Notebook, returning to the window, coming online or pressing
+  **Sync** refreshes progress. While the tab is visible, it also refreshes every
+  30 seconds. This is polling, not instant server push.
+- Writes require a confirmed server response; offline/failed writes do not award
+  points or pretend a mark was saved. Use Retry sync, then retry the action.
+- Per-mark revisions protect against stale devices overwriting a newer change.
+  A conflict refreshes progress and asks the user to retry. Duplicate desired
+  states are idempotent. Disabled marks remain as migration-safe tombstones.
+- `cp-notebook.js` renders and coordinates the UI; `cp-progress-sync.js` owns
+  browser migration and request sequencing; `cp-sync-logic.js` validates the
+  shared protocol. `cp-progress-routes.js` handles authenticated HTTP requests;
+  `cp-progress-store.js` owns parameterized, transactional PostgreSQL operations.
+  `db.init()` adds the tables under the app's existing schema lock.
+- The model follows this app's existing single-owner PIN architecture, not a
+  multi-user service. Separate user accounts would require explicit ownership
+  columns and authentication changes before sharing this database between users.
+
+The integration test uses only a disposable local PostgreSQL Unix socket when
+`CP_TEST_PG_SOCKET` is set to a `/private/tmp/cp-sync-db.*` directory; it never
+uses the app's `DATABASE_URL`. Normal `npm test` skips that integration test.
 
 The study chat edits only the master JSON. The website reads the generated
 `data/cp-notes.public.json`; do not hand-edit that file or maintain a second set
-of cards in JavaScript. There is no Notion connection or runtime database write.
+of cards in JavaScript. There is no Notion connection; runtime database writes
+store reading progress only, not the master study content.
 
 ## Preview and publication boundary
 

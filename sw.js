@@ -1,4 +1,4 @@
-const CACHE_NAME = 'one-ball-shell-v34';
+const CACHE_NAME = 'one-ball-shell-v35';
 const SHELL_FILES = [
   '/offline.html',
   '/style.css',
@@ -13,6 +13,8 @@ const SHELL_FILES = [
   '/notes-logic.js',
   '/cp-notebook.js',
   '/cp-learning.js',
+  '/cp-sync-logic.js',
+  '/cp-progress-sync.js',
   '/progress-logic.js',
   '/progress-rewards.js',
   '/progress-floating.js',

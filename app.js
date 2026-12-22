@@ -7089,6 +7089,7 @@ function showLogin(message) {
   progressUI.close();
   laptopUI.close();
   dailyGrowthUI.close();
+  globalThis.CPNotebook?.close();
   dayPlanUI.close();
   if (message) {
     sessionNotice.textContent = message;
@@ -7168,6 +7169,7 @@ async function startApp() {
   laptopUI.open();
   updateFocusMiniTimer();
   dailyGrowthUI.open();
+  window.CPNotebook?.startSync({ request: apiRequest, onUnauthorized: () => showLogin('Your session expired. Sign in to sync your CP bookshelf.') });
   if (!DEMO_MODE && typeof window.oneBallWidget?.postMessage === 'function') refreshAndroidWidgetSnapshot();
   updateFocusDocumentTitle();
   publishAndroidWidgetSnapshot();

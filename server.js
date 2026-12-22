@@ -11,6 +11,8 @@ const { createLaptopStore } = require('./laptop-store');
 const { registerLaptopRoutes } = require('./laptop-routes');
 const { createDailyGrowthStore } = require('./daily-growth-store');
 const { registerDailyGrowthRoutes } = require('./daily-growth-routes');
+const { createCPProgressStore } = require('./cp-progress-store');
+const { registerCPProgressRoutes } = require('./cp-progress-routes');
 const { registerDayPlanRoutes } = require('./day-plan-routes');
 const { createFixedWindowLimiter, timingSafeStringEqual } = require('./security');
 const { validateCountdowns } = require('./countdown-validation');
@@ -50,7 +52,7 @@ app.enable('strict routing');
 const standardJsonParser = express.json({ limit: '100kb' });
 app.use((req, res, next) => {
   // The authenticated calendar route installs its larger parser after access is checked.
-  if (['/api/goal-calendar', '/api/day-plan'].includes(req.path)) return next();
+  if (['/api/goal-calendar', '/api/day-plan', '/api/cp-progress/import'].includes(req.path)) return next();
   return standardJsonParser(req, res, next);
 });
 app.set('trust proxy', trustProxy);
@@ -499,6 +501,7 @@ app.delete('/api/focus-sessions/:id', requireAuth, async (req, res) => {
 registerProgressRoutes(app, requireAuth, createProgressStore(db.pool));
 registerLaptopRoutes(app, requireAuth, createLaptopStore(db.pool));
 registerDailyGrowthRoutes(app, requireAuth, createDailyGrowthStore(db.pool));
+registerCPProgressRoutes(app, requireAuth, createCPProgressStore(db.pool));
 registerDayPlanRoutes(app, requireAuth, db);
 
 const sendIndex = (req, res) => {
@@ -519,6 +522,8 @@ app.get('/notes-logic.js', (req, res) => res.sendFile(path.join(__dirname, 'note
 app.get('/board-slots.js', (req, res) => res.sendFile(path.join(__dirname, 'board-slots.js')));
 app.get('/cp-notebook.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-notebook.js')));
 app.get('/cp-learning.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-learning.js')));
+app.get('/cp-sync-logic.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-sync-logic.js')));
+app.get('/cp-progress-sync.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-progress-sync.js')));
 for (const file of ['day-plan-logic.js', 'day-plan.js', 'progress-logic.js', 'progress-rewards.js', 'progress-floating.js', 'progress.js', 'laptop-logic.js', 'laptop.js', 'focus-sound.js', 'daily-growth-logic.js', 'daily-growth.js', 'widget-collections.js']) {
   app.get(`/${file}`, (req, res) => res.sendFile(path.join(__dirname, file)));
 }

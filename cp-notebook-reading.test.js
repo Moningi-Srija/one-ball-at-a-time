@@ -151,6 +151,7 @@ async function setup(notes, { autoOpen = true, beforeResponse, storage = new Map
   const doc = documentFixture();
   const media = { matches: reducedMotion, listeners: [], addEventListener(type, handler) { this.listeners.push(handler); } };
   doc.defaultView = {
+    crypto: require('node:crypto'),
     listeners: new Map(),
     addEventListener: Element.prototype.addEventListener,
     fire: Element.prototype.fire,
@@ -772,4 +773,76 @@ test('point and page animations respect reduced motion while still awarding the 
   await get('cpMarkRead').fire('click');
   assert.equal(get('cpTodayPoints').textContent, '1 pts');
   assert.equal(doc.animations.length, 0);
+});
+
+test('private bookshelf imports existing browser progress and saves new marks through the authenticated sync flow', async () => {
+  const { server } = require('./test-helpers/cp-progress');
+  const backend = server();
+  const storage = new Map([
+    ['one-ball-cp-learning-v1:private:read:2026-12-21:alpha', '1'],
+    ['one-ball-cp-learning-v1:private:understood:alpha', '1'],
+    ['one-ball-cp-discovery-v1:private', JSON.stringify({ version: 1, saved: ['alpha'], motion: true })],
+  ]);
+  const { api, get } = await setup([note('alpha')], { pathname: '/', storage });
+  assert.equal(backend.calls.length, 0, 'loading public cards does not touch private progress');
+  assert.equal(get('cpSaveFeatured').disabled, true);
+  await api.startSync({ request: backend.request });
+  assert.equal(get('cpTotalPoints').textContent, '1 pts');
+  assert.equal(get('cpUnderstoodCount').textContent, '1 idea');
+  assert.equal(get('cpDiscoverSaved').textContent, 'Saved · 1');
+  assert.equal(get('cpLearningStorage').textContent, 'Synced across your devices');
+  assert.equal(get('cpSync').hidden, false);
+  await get('cpReveal').fire('click'); await get('cpMarkRead').fire('click');
+  assert.equal(get('cpTotalPoints').textContent, '2 pts');
+  assert.equal(get('cpReadingStreak').textContent, '2 days');
+  await get('cpSaveFeatured').fire('click');
+  assert.equal(get('cpDiscoverSaved').textContent, 'Saved · 0');
+  assert.equal(storage.get('one-ball-cp-learning-v1:private:read:2026-12-21:alpha'), '1', 'old progress remains as a backup');
+  assert.deepEqual(JSON.parse(storage.get('one-ball-cp-discovery-v1:private')).saved, ['alpha'], 'legacy bookmarks are not overwritten');
+  api.close();
+  assert.equal(get('cpTotalPoints').textContent, '0 pts');
+  assert.equal(get('cpDiscoverSaved').textContent, 'Saved · 0');
+  await api.startSync({ request: backend.request });
+  assert.equal(get('cpTotalPoints').textContent, '2 pts');
+  assert.equal(get('cpDiscoverSaved').textContent, 'Saved · 0', 'removed bookmarks are not imported again');
+});
+
+test('private devices refresh points and marks on return without counting duplicate reads', async () => {
+  const { server } = require('./test-helpers/cp-progress'); const backend = server();
+  const laptop = await setup([note('alpha')], { pathname: '/' });
+  const phone = await setup([note('alpha')], { pathname: '/' });
+  await laptop.api.startSync({ request: backend.request }); await phone.api.startSync({ request: backend.request });
+  await laptop.get('cpReveal').fire('click'); await laptop.get('cpMarkRead').fire('click');
+  await laptop.get('cpMarkUnderstood').fire('click'); await laptop.get('cpSaveFeatured').fire('click');
+  await phone.doc.defaultView.fire('focus');
+  assert.equal(phone.get('cpTodayPoints').textContent, '1 pts');
+  assert.equal(phone.get('cpUnderstoodCount').textContent, '1 idea');
+  assert.equal(phone.get('cpDiscoverSaved').textContent, 'Saved · 1');
+  await phone.get('cpReveal').fire('click'); await phone.get('cpMarkRead').fire('click');
+  assert.equal(phone.get('cpTodayPoints').textContent, '1 pts');
+  await phone.get('cpUndoRead').fire('click'); await laptop.doc.defaultView.fire('focus');
+  assert.equal(laptop.get('cpTodayPoints').textContent, '0 pts');
+});
+
+test('public demo never imports or requests private CP progress', async () => {
+  const { api, get, doc } = await setup([note('alpha')]);
+  await api.startSync({ request: () => assert.fail('Demo must not call the private API') });
+  await get('cpReveal').fire('click'); await get('cpMarkRead').fire('click');
+  await get('cpSaveFeatured').fire('click'); await doc.defaultView.fire('focus');
+  assert.equal(get('cpTodayPoints').textContent, '1 pts');
+  assert.equal(get('cpSync').hidden, true);
+  assert.match(get('cpLearningStorage').textContent, /Demo/);
+});
+
+test('motion preferences cannot overwrite unreadable private legacy bookmarks before import', async () => {
+  const { server } = require('./test-helpers/cp-progress'); const backend = server();
+  const storage = new Map([['one-ball-cp-discovery-v1:private', '{damaged']]);
+  const { api, get } = await setup([note('alpha')], { storage, pathname: '/' });
+  await get('cpMotion').fire('click');
+  await api.startSync({ request: backend.request });
+  assert.equal(storage.get('one-ball-cp-discovery-v1:private'), '{damaged');
+  assert.equal(backend.calls.length, 0);
+  assert.equal(get('cpMarkRead').disabled, true);
+  assert.equal(get('cpSync').textContent, 'Retry sync');
+  assert.match(get('cpLearningError').textContent, /Nothing was removed/);
 });

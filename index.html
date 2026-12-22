@@ -190,13 +190,14 @@
       <div class="cp-cover-tools">
         <span class="cp-collection-count"><strong id="cpTotal">—</strong> ideas to explore</span>
         <button class="cp-motion-toggle" id="cpMotion" type="button" aria-pressed="true">Motion on ✧</button>
+        <button class="cp-motion-toggle" id="cpSync" type="button" hidden>Sync ↻</button>
       </div>
     </div>
 
     <section class="cp-bookshelf" id="cpBookshelf" aria-labelledby="cpShelfTitle">
       <div class="cp-shelf-heading">
         <div><p class="cp-eyebrow">A LIBRARY YOU GROW INTO</p><h3 id="cpShelfTitle">Your CP bookshelf</h3></div>
-        <p id="cpLearningStorage">Reading progress stays in this browser.</p>
+        <p id="cpLearningStorage">Loading reading progress…</p>
       </div>
       <div class="cp-learning-stats" aria-label="Your reading progress">
         <div class="cp-learning-stat"><span>Today’s reading</span><strong id="cpTodayPoints">0 <small>pts</small></strong><span>+1 per idea, per day</span></div>
@@ -1106,6 +1107,8 @@
 <script src="/day-plan.js"></script>
 <script src="/notes-logic.js"></script>
 <script src="/cp-learning.js"></script>
+<script src="/cp-sync-logic.js"></script>
+<script src="/cp-progress-sync.js"></script>
 <script src="/cp-notebook.js"></script>
 <script src="/progress-logic.js"></script>
 <script src="/progress-rewards.js"></script>

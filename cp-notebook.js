@@ -1,8 +1,10 @@
 (function attachCPNotebook(root, factory) {
-  const api = factory(typeof module === 'object' && module.exports ? require('./cp-learning') : root.CPLearning);
+  const node = typeof module === 'object' && module.exports;
+  const api = factory(node ? require('./cp-learning') : root.CPLearning,
+    node ? require('./cp-sync-logic') : root.CPSyncLogic, node ? require('./cp-progress-sync') : root.CPProgressSync);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.CPNotebook = api.mount(root.document, root.fetch.bind(root));
-})(typeof window !== 'undefined' ? window : null, function createCPNotebook(Learning) {
+})(typeof window !== 'undefined' ? window : null, function createCPNotebook(Learning, SyncLogic, Sync) {
   const PAGE_SIZE = 18;
   const LABELS = { 'dynamic-programming': 'Dynamic programming', cpp: 'C++', 'binary-search-trees': 'Binary search trees', 'disjoint-set-union': 'Disjoint set union' };
   const NOTE_FIELDS = ['id', 'title', 'takeaway', 'details', 'tags', 'code', 'language', 'sourceUrl'];
@@ -96,6 +98,8 @@
     const panel = byId('tab-cp-notebook');
     const win = doc.defaultView;
     const namespace = (win?.location?.pathname || '').replace(/\/+$/, '') === '/demo' ? 'demo' : 'private';
+    const cloud = namespace === 'private';
+    let syncClient = null, syncStatus = { state: null, error: '', ready: false, busy: false, active: false };
     const storageKey = `one-ball-cp-discovery-v1:${namespace}`;
     const learningStore = Learning.createLocalStore({
       get length() { return win.localStorage.length; },
@@ -111,9 +115,15 @@
     let shelfExpanded = false;
     let storageAvailable = true;
     let preferences;
-    try { preferences = parsePreferences(win.localStorage.getItem(storageKey)); }
+    try {
+      preferences = parsePreferences(win.localStorage.getItem(storageKey));
+      if (cloud) {
+        const motion = win.localStorage.getItem(`${storageKey}-motion`);
+        if (motion !== null) preferences.motion = motion !== 'off';
+      }
+    }
     catch { preferences = parsePreferences(null); storageAvailable = false; }
-    const savedIds = new Set(preferences.saved);
+    const savedIds = new Set(cloud ? [] : preferences.saved);
     const seenIds = new Set();
     const reducedMotion = win?.matchMedia?.('(prefers-reduced-motion: reduce)');
     let motionEnabled = preferences.motion;
@@ -142,7 +152,8 @@
 
     function persistPreferences() {
       try {
-        win.localStorage.setItem(storageKey, JSON.stringify({ version: 1, saved: [...savedIds], motion: motionEnabled }));
+        if (cloud) win.localStorage.setItem(`${storageKey}-motion`, motionEnabled ? 'on' : 'off');
+        else win.localStorage.setItem(storageKey, JSON.stringify({ version: 1, saved: [...savedIds], motion: motionEnabled }));
         storageAvailable = true;
       } catch { storageAvailable = false; }
     }
@@ -177,14 +188,20 @@
         button.setAttribute('aria-pressed', String(isSaved));
         button.textContent = isSaved ? '♥ Saved' : '♡ Save';
       }
-      byId('cpSaveStatus').textContent = storageAvailable ? 'Saves stay in this browser · not synced.' : 'Storage unavailable — saves last for this visit only.';
+      byId('cpSaveStatus').textContent = cloud ? 'Saved ideas sync with your private bookshelf.'
+        : storageAvailable ? 'Saves stay in this browser · not synced.' : 'Storage unavailable — saves last for this visit only.';
     }
 
-    function toggleSave(id) {
+    async function toggleSave(id) {
       if (!notes.some(note => note.id === id)) return;
       const adding = !savedIds.has(id);
-      if (adding) savedIds.add(id); else savedIds.delete(id);
-      persistPreferences();
+      if (cloud) {
+        const result = await syncClient?.set({ kind: 'saved', id, date: '' }, adding);
+        if (!result?.ok) return;
+      } else {
+        if (adding) savedIds.add(id); else savedIds.delete(id);
+        persistPreferences();
+      }
       if (savedOnly) {
         render();
         (featuredId ? byId('cpSaveFeatured') : byId('cpBackDiscover')).focus({ preventScroll: true });
@@ -224,9 +241,41 @@
 
     function refreshLearning() {
       learningDay = todayKey();
-      try { learningState = learningStore.read(); learningError = ''; }
-      catch { learningError = 'Could not read your CP progress. Your existing history has not been overwritten. Check browser storage and try again.'; }
+      if (!cloud) {
+        try { learningState = learningStore.read(); learningError = ''; }
+        catch { learningError = 'Could not read your CP progress. Your existing history has not been overwritten. Check browser storage and try again.'; }
+      }
       renderLearning();
+    }
+
+    function startSync({ request, onUnauthorized }) {
+      if (!cloud) return Promise.resolve();
+      if (!syncClient) syncClient = Sync.create({
+        request, onUnauthorized,
+        storage: { getItem: key => win.localStorage.getItem(key), setItem: (key, value) => win.localStorage.setItem(key, value) },
+        uuid: () => win.crypto.randomUUID(),
+        readLegacy: () => {
+          const raw = win.localStorage.getItem(storageKey);
+          let saved = [];
+          if (raw !== null) {
+            const value = JSON.parse(raw);
+            if (value?.version !== 1 || !Array.isArray(value.saved) || value.saved.some(id => !Learning.validId(id)))
+              throw new Error('Existing bookmarks could not be read.');
+            saved = value.saved;
+          }
+          return { ...learningStore.read(), saved };
+        },
+        onChange: state => {
+          syncStatus = state;
+          const projection = state.state ? SyncLogic.project(state.state) : { reads: [], understood: [], saved: [] };
+          const changedSaved = projection.saved.length !== savedIds.size || projection.saved.some(id => !savedIds.has(id));
+          learningState = projection; learningError = state.error;
+          savedIds.clear(); projection.saved.forEach(id => savedIds.add(id));
+          if (loaded && savedOnly && changedSaved) render();
+          else { updateSavedUI(); refreshLearning(); }
+        },
+      });
+      return syncClient.start();
     }
 
     function updateLearningButtons(summary) {
@@ -245,6 +294,12 @@
         button.setAttribute('aria-pressed', String(understood));
       }
       for (const button of panel.querySelectorAll('.cp-undo-read')) button.hidden = !summary.todayIds.has(button.dataset.noteId);
+      for (const cls of ['.cp-mark-read', '.cp-mark-understood', '.cp-undo-read', '.cp-card-save'])
+        for (const button of panel.querySelectorAll(cls)) button.disabled = cloud && (!syncStatus.ready || syncStatus.busy);
+      byId('cpSaveFeatured').disabled = cloud && (!syncStatus.ready || syncStatus.busy);
+      byId('cpSync').hidden = !cloud;
+      byId('cpSync').disabled = !syncStatus.active || syncStatus.busy;
+      byId('cpSync').textContent = syncStatus.busy ? 'Syncing…' : syncStatus.error ? 'Retry sync' : 'Sync ↻';
     }
 
     function renderLearning() {
@@ -259,7 +314,10 @@
         ? 'You made room for an idea today. That counts.'
         : summary.currentStreak ? 'A little reading today continues your streak. Your bookshelf always stays.'
         : 'Start with one idea. Your books and total never reset when you miss a day.';
-      byId('cpLearningStorage').textContent = 'On this browser only · not synced';
+      byId('cpLearningStorage').textContent = !cloud ? 'Demo · on this browser only'
+        : syncStatus.error ? 'Sync needs attention · existing progress is safe'
+        : syncStatus.busy ? 'Syncing your bookshelf…'
+        : syncStatus.ready ? 'Synced across your devices' : 'Sign in to sync your bookshelf';
       byId('cpLearningError').hidden = !learningError;
       byId('cpLearningError').textContent = learningError;
       const week = doc.createDocumentFragment();
@@ -313,13 +371,19 @@
       byId('cpLearningFeedback').textContent = learningError;
     }
 
-    function markRead(id, enabled, pop) {
+    async function markRead(id, enabled, pop) {
       if (!notes.some(note => note.id === id)) return;
       let changed;
-      try {
-        learningStore.read(); // Never write over a history we cannot read.
-        changed = learningStore.setRead(id, todayKey(), enabled);
-      } catch { learningFailure(); return; }
+      if (cloud) {
+        const result = await syncClient?.set({ kind: 'read', id, date: todayKey() }, enabled);
+        if (!result?.ok) return;
+        changed = result.changed;
+      } else {
+        try {
+          learningStore.read(); // Never write over a history we cannot read.
+          changed = learningStore.setRead(id, todayKey(), enabled);
+        } catch { learningFailure(); return; }
+      }
       refreshLearning();
       byId('cpLearningFeedback').textContent = enabled
         ? changed ? '+1 CP point. Another page on your bookshelf.' : 'Already counted today. Revisit tomorrow for another +1.'
@@ -344,14 +408,20 @@
       }
     }
 
-    function markUnderstood(id) {
+    async function markUnderstood(id) {
       if (!notes.some(note => note.id === id)) return;
       let understood;
-      try {
-        const current = learningStore.read();
-        understood = !current.understood.includes(id);
-        learningStore.setUnderstood(id, understood);
-      } catch { learningFailure(); return; }
+      if (cloud) {
+        understood = !learningState.understood.includes(id);
+        const result = await syncClient?.set({ kind: 'understood', id, date: '' }, understood);
+        if (!result?.ok) return;
+      } else {
+        try {
+          const current = learningStore.read();
+          understood = !current.understood.includes(id);
+          learningStore.setUnderstood(id, understood);
+        } catch { learningFailure(); return; }
+      }
       refreshLearning();
       byId('cpLearningFeedback').textContent = understood ? 'Marked “Got it”. Your own little check-in—not a test.' : 'Understanding mark removed. You can come back to this idea.';
     }
@@ -671,9 +741,9 @@
       if (featuredExpanded) animate(byId('cpFeaturedBody'), [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], 280);
     });
     byId('cpSaveFeatured').addEventListener('click', () => toggleSave(featuredId));
-    byId('cpMarkRead').addEventListener('click', () => { if (featuredRevealed) markRead(featuredId, true, byId('cpPointPop')); });
-    byId('cpUndoRead').addEventListener('click', () => { if (featuredRevealed) markRead(featuredId, false); });
-    byId('cpMarkUnderstood').addEventListener('click', () => { if (featuredRevealed) markUnderstood(featuredId); });
+    byId('cpMarkRead').addEventListener('click', () => featuredRevealed && markRead(featuredId, true, byId('cpPointPop')));
+    byId('cpUndoRead').addEventListener('click', () => featuredRevealed && markRead(featuredId, false));
+    byId('cpMarkUnderstood').addEventListener('click', () => featuredRevealed && markUnderstood(featuredId));
     byId('cpShelfMore').addEventListener('click', () => { shelfExpanded = !shelfExpanded; refreshLearning(); });
     byId('cpDiscoverAll').addEventListener('click', () => { savedOnly = false; filtersChanged(); });
     byId('cpDiscoverSaved').addEventListener('click', () => { savedOnly = true; filtersChanged(); });
@@ -692,12 +762,18 @@
     win?.addEventListener?.('storage', event => {
       if (event.key === null || event.key?.startsWith(learningStore.prefix)) refreshLearning();
     });
-    win?.addEventListener?.('focus', refreshLearning);
-    doc.addEventListener?.('visibilitychange', () => { if (!doc.hidden) refreshLearning(); });
-    win?.setInterval?.(() => { if (!doc.hidden && learningDay !== todayKey()) refreshLearning(); }, 30000);
+    const foreground = () => { refreshLearning(); if (cloud) return syncClient?.refresh(); };
+    win?.addEventListener?.('focus', foreground);
+    win?.addEventListener?.('online', foreground);
+    doc.addEventListener?.('visibilitychange', () => { if (!doc.hidden) return foreground(); });
+    win?.setInterval?.(() => {
+      if (!doc.hidden && learningDay !== todayKey()) refreshLearning();
+      if (!doc.hidden && panel.classList?.contains('active')) syncClient?.refresh();
+    }, 30000);
+    byId('cpSync').addEventListener('click', () => syncClient?.refresh());
     byId('cpRefresh').addEventListener('click', load);
     byId('boardCpNext')?.addEventListener('click', () => showBoard(true));
-    return { open: load, showBoard, readIdea };
+    return { open() { syncClient?.refresh(); return load(); }, showBoard, readIdea, startSync, close() { syncClient?.close(); } };
   }
 
   return { topicLabel, filterNotes, chooseNext, chooseDiscovery, parsePreferences, safeSource, validatePayload, mount };

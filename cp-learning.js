@@ -104,5 +104,5 @@
     return [...topics.values()].sort((a, b) => b.total - a.total || a.tag.localeCompare(b.tag));
   }
 
-  return { createLocalStore, dayKey, summarize, shelfTopics };
+  return { createLocalStore, dayKey, summarize, shelfTopics, validId, validDay };
 });
