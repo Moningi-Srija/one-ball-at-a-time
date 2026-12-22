@@ -18,6 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/studio-theme.css">
+<link rel="stylesheet" href="/cp-discovery.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" integrity="sha384-NrKB+u6Ts6AtkIhwPixiKTzgSKNblyhlk0Sohlgar9UHUBzai/sgnNNWWd291xqt" crossorigin="anonymous"></script>
 <script src="/studio-charts.js"></script>
 </head>
@@ -180,32 +181,106 @@
 
   <!-- CP NOTEBOOK: a read-only, filtered import; personal reminders stay separate. -->
   <section id="tab-cp-notebook" class="tab-panel cp-panel" aria-labelledby="cpNotebookTitle">
-    <div class="section-head journal-cover cp-cover">
+    <div class="section-head cp-discovery-cover">
       <div>
-        <p class="journal-cover-kicker">The study collection · One idea at a time</p>
+        <p class="cp-eyebrow">YOUR NEXT AHA MOMENT</p>
         <h2 id="cpNotebookTitle">CP Notebook</h2>
-        <p class="hint">For the little clicks that change how you solve.</p>
+        <p class="hint">A small idea. A different way to see the problem.</p>
       </div>
-      <div class="cp-cover-stamp" aria-label="Collection size">
-        <strong id="cpTotal">—</strong><span>ideas to keep</span>
+      <div class="cp-cover-tools">
+        <span class="cp-collection-count"><strong id="cpTotal">—</strong> ideas to explore</span>
+        <button class="cp-motion-toggle" id="cpMotion" type="button" aria-pressed="true">Motion on ✧</button>
       </div>
     </div>
 
-    <section class="cp-featured" id="cpFeatured" aria-labelledby="cpFeaturedTitle" hidden>
-      <div aria-live="polite" aria-atomic="true">
-        <p class="cp-featured-kicker">One idea. Room to understand it.</p>
-        <h3 id="cpFeaturedTitle" tabindex="-1"></h3>
-        <p class="cp-featured-takeaway" id="cpFeaturedText"></p>
-        <p class="cp-featured-meta" id="cpFeaturedMeta"></p>
-        <p class="cp-review-notice" id="cpFeaturedReview" hidden>Needs review — read this idea’s caveats before relying on it.</p>
+    <section class="cp-bookshelf" id="cpBookshelf" aria-labelledby="cpShelfTitle">
+      <div class="cp-shelf-heading">
+        <div><p class="cp-eyebrow">A LIBRARY YOU GROW INTO</p><h3 id="cpShelfTitle">Your CP bookshelf</h3></div>
+        <p id="cpLearningStorage">Reading progress stays in this browser.</p>
       </div>
-      <div class="cp-featured-actions">
-        <button class="btn primary" id="cpReadFeatured" type="button" aria-expanded="false" aria-controls="cpFeaturedBody">Read this idea ↓</button>
-        <button class="btn ghost" id="cpTurnPage" type="button">Turn the page ↻</button>
+      <div class="cp-learning-stats" aria-label="Your reading progress">
+        <div class="cp-learning-stat"><span>Today’s reading</span><strong id="cpTodayPoints">0 <small>pts</small></strong><span>+1 per idea, per day</span></div>
+        <div class="cp-learning-stat"><span>Your CP reading points</span><strong id="cpTotalPoints">0 <small>pts</small></strong><span>rereads count on new days</span></div>
+        <div class="cp-learning-stat"><span>Marked “Got it”</span><strong id="cpUnderstoodCount">0 <small>ideas</small></strong><span>your own understanding check</span></div>
+        <div class="cp-learning-stat cp-streak-stat"><span>Reading streak <span aria-hidden="true">✦</span></span><strong id="cpReadingStreak">0 <small>days</small></strong><span id="cpBestStreak">Best: 0 days</span></div>
       </div>
-      <div class="cp-featured-body" id="cpFeaturedBody" hidden></div>
+      <div class="cp-shelf-caption"><p id="cpShelfHint">Pick a book. Find a little click.</p><button class="link-btn" id="cpShelfMore" type="button" aria-expanded="false" aria-controls="cpBooks">All topics ↓</button></div>
+      <div class="cp-book-rack" id="cpBooks" aria-label="Topic books"></div>
+      <div class="cp-shelf-bottom"><p id="cpStreakNote">One idea is a lovely place to start.</p><div class="cp-reading-week" id="cpReadingWeek" aria-label="Reading over the last seven days"></div></div>
+      <p class="cp-learning-footnote">CP points are separate from your daily task score. Books can share an idea; the +1 is counted only once.</p>
+      <p class="cp-learning-error" id="cpLearningError" role="alert" hidden></p>
     </section>
 
+    <div class="cp-explore-bar">
+      <div class="cp-mode-switch" role="group" aria-label="Notebook collection">
+        <button id="cpDiscoverAll" type="button" aria-pressed="true">Discover</button>
+        <button id="cpDiscoverSaved" type="button" aria-pressed="false">Saved · 0</button>
+      </div>
+      <p id="cpSaveStatus" role="status">Saves stay in this browser.</p>
+      <a class="cp-browse-link" href="#cpLibrary">Browse the notebook ↘</a>
+    </div>
+    <div class="cp-topic-strip" id="cpQuickTopics" role="group" aria-label="Explore a topic"></div>
+
+    <div class="cp-deck-wrap">
+      <section class="cp-featured cp-discovery-card" id="cpFeatured" aria-labelledby="cpFeaturedTitle" hidden>
+        <div class="cp-discovery-topline">
+          <span class="cp-discovery-badge" id="cpFeaturedTopic">DISCOVERY CARD</span>
+          <button class="cp-save-button" id="cpSaveFeatured" type="button" aria-pressed="false">♡ Save idea</button>
+        </div>
+        <div class="cp-discovery-stage">
+          <div class="cp-discovery-copy">
+            <p class="cp-featured-kicker" id="cpDiscoveryKicker">A LITTLE MENTAL DETOUR</p>
+            <h3 id="cpFeaturedTitle" tabindex="-1" aria-live="polite" aria-atomic="true"></h3>
+            <p class="cp-discovery-prompt" id="cpDiscoveryPrompt">What’s the key idea? Take a guess in your head.</p>
+            <p class="cp-featured-meta" id="cpFeaturedMeta"></p>
+            <p class="cp-review-notice" id="cpFeaturedReview" hidden>Needs review — read this idea’s caveats before relying on it.</p>
+            <div class="cp-featured-actions">
+              <button class="btn primary cp-reveal-button" id="cpReveal" type="button" aria-expanded="false" aria-controls="cpInsight">Reveal the insight <span aria-hidden="true">↗</span></button>
+              <button class="btn ghost" id="cpTurnPage" type="button">Another idea →</button>
+            </div>
+            <p class="cp-no-pressure">No timer. No test. One idea at your pace.</p>
+          </div>
+          <div class="cp-idea-art" aria-hidden="true">
+            <span class="cp-art-orbit"></span>
+            <span class="cp-art-spark cp-art-spark-one">✧</span>
+            <span class="cp-art-spark cp-art-spark-two">✦</span>
+            <span class="cp-art-tab cp-art-tab-back">{ think }</span>
+            <span class="cp-art-tab cp-art-tab-front">&lt; connect /&gt;</span>
+            <span class="cp-art-core">aha<span>one idea closer.</span></span>
+            <span class="cp-art-dot"></span>
+          </div>
+        </div>
+        <div class="cp-insight" id="cpInsight" role="region" aria-label="The insight" hidden>
+          <div class="cp-insight-label"><span aria-hidden="true">✦</span> THE LITTLE CLICK</div>
+          <p class="cp-featured-takeaway" id="cpFeaturedText"></p>
+          <button class="cp-explain-button" id="cpReadFeatured" type="button" aria-expanded="false" aria-controls="cpFeaturedBody">Go a little deeper ↓</button>
+          <div class="cp-featured-body" id="cpFeaturedBody" hidden></div>
+          <div class="cp-learning-actions" id="cpFeaturedLearning">
+            <button class="cp-mark-read" id="cpMarkRead" type="button">Read it · +1</button>
+            <button class="cp-mark-understood" id="cpMarkUnderstood" type="button" aria-pressed="false">Got it</button>
+            <button class="cp-undo-read" id="cpUndoRead" type="button" hidden>Undo today’s read</button>
+            <span class="cp-point-pop" id="cpPointPop" aria-hidden="true">+1</span>
+          </div>
+          <p class="cp-learning-action-hint">Read it adds a point. Got it marks your understanding, and can be undone.</p>
+        </div>
+        <div class="cp-discovery-footer">
+          <span class="cp-deck-caption" id="cpDeckCaption">One idea at a time.</span>
+          <span aria-hidden="true" class="cp-deck-dots"><i></i><i></i><i></i></span>
+        </div>
+        <span class="cp-save-burst" id="cpSaveBurst" aria-hidden="true">✦</span>
+      </section>
+      <div class="cp-deck-empty" id="cpDeckEmpty" hidden>
+        <span aria-hidden="true">♡</span><h3 id="cpDeckEmptyTitle">Your pocket of good ideas.</h3>
+        <p id="cpDeckEmptyText">Save an idea that clicks. It’ll be waiting here.</p>
+        <button class="btn primary" id="cpBackDiscover" type="button">Explore all ideas →</button>
+      </div>
+    </div>
+    <p class="cp-learning-feedback" id="cpLearningFeedback" role="status" aria-live="polite"></p>
+
+    <div class="cp-library-intro" id="cpLibrary" tabindex="-1">
+      <div><p class="cp-eyebrow">WANT TO WANDER?</p><h3>The full notebook</h3></div>
+      <p>Search a thought. Follow a topic. Stay as long as you like.</p>
+    </div>
     <div class="cp-toolbar">
       <label for="cpSearch">Find a thought
         <input id="cpSearch" type="search" placeholder="Search ideas, patterns, code…" autocomplete="off" maxlength="300">
@@ -216,7 +291,7 @@
       <button class="btn ghost small" id="cpClear" type="button">Clear filters</button>
     </div>
     <div class="cp-collection-heading">
-      <h3>The reading collection</h3>
+      <h3 id="cpCollectionTitle">All ideas</h3>
       <p id="cpResults" role="status" aria-live="polite">Open the notebook to load your ideas.</p>
     </div>
     <div class="cp-status-row">
@@ -1030,6 +1105,7 @@
 <script src="/day-plan-logic.js"></script>
 <script src="/day-plan.js"></script>
 <script src="/notes-logic.js"></script>
+<script src="/cp-learning.js"></script>
 <script src="/cp-notebook.js"></script>
 <script src="/progress-logic.js"></script>
 <script src="/progress-rewards.js"></script>

@@ -6,6 +6,62 @@ The master remains outside this repository at:
 - `/Users/srija/Documents/CP-Notebook-Draft/cp-notes.schema.json`
 - `/Users/srija/Documents/CP-Notebook-Draft/cp-notes-preview.html` (readable authoring preview, not deployed)
 
+## Discovery reader
+
+The CP tab opens with one discovery card: recall the key idea, reveal the exact
+imported takeaway, then optionally open the complete explanation/code/source.
+“Another idea” resets the reveal and avoids repeating IDs until the current mix
+has been explored. Search, topic chips, the topic dropdown and the Saved view
+filter both the deck and the full-width reading collection. Home's rotating
+reminder remains independent; its Read action opens the exact idea fully.
+
+Saved cards and the motion preference use browser-local storage, **not the
+database**. Only stable IDs and the motion flag are stored; no note text is
+copied. Demo and private-app preferences have separate keys. Saves do not sync
+between browsers/devices, and a storage-denied browser explicitly reports that
+saves last only for the visit. Missing/archived IDs never produce cached cards.
+
+Motion is interaction-triggered (deck entrance, reveal, save feedback, reading
+expansion and reading marks), with no automatic card rotation or timed tests. The Motion
+button disables CSS/JS motion and cancels active animations; device reduced-motion
+settings take precedence. Notes use the existing safe text/code renderer and keep
+their review warnings. The master, importer and content schema are unchanged.
+
+Design references: [low-stakes recall with feedback](https://openlearning.mit.edu/mit-faculty/research-based-learning-findings/retrieval-practice-testing-effect),
+[motion for state changes and feedback](https://www.nngroup.com/articles/animation-purpose-ux/),
+and [user control / reduced motion](https://web.dev/learn/accessibility/motion).
+These inform the interaction, not a claim that this interface has been proven to
+improve retention for this particular notebook.
+
+## CP bookshelf and reading progress (browser-local)
+
+Each topic becomes a book with unique ideas read / total and a separate
+understood count. Select a book to explore that topic; expand the shelf to see
+all topics. Ideas can belong to multiple books without multiplying earned points.
+The shelf styling takes inspiration from the interactive bookshop concept in
+[SmartDuke Marginalia](https://smartduke.studio/demo/marginalia), not its assets or code.
+
+- **Read it · +1** awards one CP point per stable idea ID per local calendar day.
+  Opening, revealing, saving or changing wording never awards a point. Rereading
+  on a different day can count again. Undo removes only today's reading mark.
+- **Got it** is a reversible self-assessment, separate from reading and points.
+  It does not approve a technical claim or remove a `needs-review` warning.
+- CP points stay separate from the app's task/daily-goal score.
+- A streak counts consecutive days with at least one reading mark. Yesterday's
+  streak remains current while today is still unfinished. A missed day resets
+  the current streak, not total points, best streak or the bookshelf.
+- Day boundaries follow the device's calendar timezone. Focus/visibility changes,
+  storage events and a midnight check refresh the displayed progress.
+
+Reading progress is stored **in this browser only**, not in the database, so marks
+do not sync to a phone or another browser. Clearing browser storage loses them.
+Demo/private marks are isolated. `cp-learning.js` uses one atomic localStorage key
+per ID/day and per understood ID (`one-ball-cp-learning-v1:<namespace>:`), avoiding
+shared-snapshot overwrites across tabs. Only IDs and dates are retained, not note
+text. Historical points retain retired IDs, but retired cards never reappear and
+understood/shelf counts use only the current imported collection. Storage failures
+are shown explicitly and failed writes do not award points.
+
 The study chat edits only the master JSON. The website reads the generated
 `data/cp-notes.public.json`; do not hand-edit that file or maintain a second set
 of cards in JavaScript. There is no Notion connection or runtime database write.

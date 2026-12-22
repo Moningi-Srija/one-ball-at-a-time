@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { topicLabel, filterNotes, chooseNext, safeSource, validatePayload } = require('./cp-notebook');
+const { topicLabel, filterNotes, chooseNext, chooseDiscovery, parsePreferences, safeSource, validatePayload } = require('./cp-notebook');
 
 const note = (id = 'idea-1', changes = {}) => ({ id, title: 'A pattern worth keeping', takeaway: 'Check what the state means.', details: 'Define the boundary first.', tags: ['dynamic-programming', 'cpp'], code: null, language: null, sourceUrl: null, ...changes });
 const payload = notes => ({ schemaVersion: 1, generatedAt: '2026-11-02T12:00:00.000Z', notes });
@@ -23,6 +23,25 @@ test('featured rotation handles empty/single lists and avoids immediately repeat
   assert.equal(chooseNext([note(), note('two')], 'idea-1', () => 0).id, 'two');
   const updated = note('idea-1', { takeaway: 'Changed wording' });
   assert.equal(chooseNext([updated, note('two')], 'idea-1', () => 0).id, 'two');
+});
+
+test('discovery visits every ID before recycling a mix and avoids a repeat at the cycle boundary', () => {
+  const notes = [note('one'), note('two'), note('three')];
+  const seen = new Set();
+  const picks = [];
+  for (let i = 0; i < 6; i++) picks.push(chooseDiscovery(notes, picks.at(-1), seen, () => 0).id);
+  assert.equal(new Set(picks.slice(0, 3)).size, 3);
+  assert.equal(new Set(picks.slice(3)).size, 3);
+  assert.notEqual(picks[2], picks[3]);
+  assert.equal(chooseDiscovery([], 'one', seen), null);
+  assert.equal(chooseDiscovery([note('one')], 'one', seen).id, 'one');
+});
+
+test('preferences accept only valid unique IDs and tolerate corrupt or old storage', () => {
+  for (const raw of [null, '', 'no json', '{}', '{"version":2,"saved":["one"]}']) {
+    assert.deepEqual(parsePreferences(raw), { saved: [], motion: true });
+  }
+  assert.deepEqual(parsePreferences(JSON.stringify({ version: 1, saved: ['one', 'one', 'bad id', null, {}, '<img>'], motion: false, ignored: 'text' })), { saved: ['one'], motion: false });
 });
 
 test('browser accepts only the derived public schema, with stable unique IDs', () => {
@@ -65,6 +84,18 @@ test('rendering uses text nodes, not executable HTML or markdown', () => {
   assert.match(source, /element\('code', '', note\.code\)/);
   const code = '<script>alert(1)</script>\n\tif (a < b) {\n  return 1;\n}\n';
   assert.equal(validatePayload(payload([note('code', { code, language: 'cpp' })])).notes[0].code, code);
+});
+
+test('discovery CSS is explicitly served, previewed, and cached with motion safeguards', () => {
+  const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
+  assert.match(read('index.html'), /href="\/cp-discovery\.css"/);
+  assert.match(read('server.js'), /app\.get\('\/cp-discovery\.css'/);
+  assert.match(read('scripts/preview-cp-notebook.js'), /\['\/cp-discovery\.css', 'cp-discovery\.css'\]/);
+  assert.match(read('sw.js'), /'\/cp-discovery\.css'/);
+  const css = read('cp-discovery.css');
+  assert.match(css, /prefers-reduced-motion: reduce/);
+  assert.match(css, /data-motion="off"/);
+  assert.doesNotMatch(css, /\binfinite\b/, 'No continuous attention-grabbing animations');
 });
 
 test('CP tab stays deep-linkable while Home adds a separate rotating preview using the uncached feed', () => {

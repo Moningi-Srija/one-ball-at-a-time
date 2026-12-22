@@ -1,8 +1,8 @@
 (function attachCPNotebook(root, factory) {
-  const api = factory();
+  const api = factory(typeof module === 'object' && module.exports ? require('./cp-learning') : root.CPLearning);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.CPNotebook = api.mount(root.document, root.fetch.bind(root));
-})(typeof window !== 'undefined' ? window : null, function createCPNotebook() {
+})(typeof window !== 'undefined' ? window : null, function createCPNotebook(Learning) {
   const PAGE_SIZE = 18;
   const LABELS = { 'dynamic-programming': 'Dynamic programming', cpp: 'C++', 'binary-search-trees': 'Binary search trees', 'disjoint-set-union': 'Disjoint set union' };
   const NOTE_FIELDS = ['id', 'title', 'takeaway', 'details', 'tags', 'code', 'language', 'sourceUrl'];
@@ -61,12 +61,63 @@
     return pool[Math.min(pool.length - 1, Math.max(0, Math.floor(random() * pool.length)))];
   }
 
-  function mount(doc, fetchData) {
+  // IDs only: never duplicate notebook content in browser preferences.
+  function parsePreferences(raw) {
+    try {
+      const value = JSON.parse(raw);
+      if (!value || value.version !== 1) throw new Error('Unknown preferences');
+      return {
+        saved: Array.isArray(value.saved) ? [...new Set(value.saved.filter(id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id)))].slice(0, 10000) : [],
+        motion: value.motion !== false,
+      };
+    } catch { return { saved: [], motion: true }; }
+  }
+
+  function chooseDiscovery(notes, previousId, seen, random = Math.random) {
+    const unseen = notes.filter(note => !seen.has(note.id));
+    if (!unseen.length) seen.clear();
+    const note = chooseNext(unseen.length ? unseen : notes, previousId, random);
+    if (note) seen.add(note.id);
+    return note;
+  }
+
+  function countTopics(notes) {
+    const counts = new Map();
+    for (const note of notes) for (const tag of note.tags) counts.set(tag, (counts.get(tag) || 0) + 1);
+    return counts;
+  }
+
+  function mount(doc, fetchData, { now = () => new Date(), timeZone } = {}) {
     const byId = id => doc.getElementById(id);
     if (!byId('tab-cp-notebook')) return { open() {}, showBoard() {}, async readIdea() { return false; } };
     const search = byId('cpSearch');
     const topic = byId('cpTopic');
     const grid = byId('cpGrid');
+    const panel = byId('tab-cp-notebook');
+    const win = doc.defaultView;
+    const namespace = (win?.location?.pathname || '').replace(/\/+$/, '') === '/demo' ? 'demo' : 'private';
+    const storageKey = `one-ball-cp-discovery-v1:${namespace}`;
+    const learningStore = Learning.createLocalStore({
+      get length() { return win.localStorage.length; },
+      key: index => win.localStorage.key(index),
+      getItem: key => win.localStorage.getItem(key),
+      setItem: (key, value) => win.localStorage.setItem(key, value),
+      removeItem: key => win.localStorage.removeItem(key),
+    }, namespace);
+    const todayKey = () => Learning.dayKey(now(), timeZone);
+    let learningState = { reads: [], understood: [] };
+    let learningDay = todayKey();
+    let learningError = '';
+    let shelfExpanded = false;
+    let storageAvailable = true;
+    let preferences;
+    try { preferences = parsePreferences(win.localStorage.getItem(storageKey)); }
+    catch { preferences = parsePreferences(null); storageAvailable = false; }
+    const savedIds = new Set(preferences.saved);
+    const seenIds = new Set();
+    const reducedMotion = win?.matchMedia?.('(prefers-reduced-motion: reduce)');
+    let motionEnabled = preferences.motion;
+    let savedOnly = false;
     let notes = [];
     let visible = PAGE_SIZE;
     let loaded = false;
@@ -74,6 +125,7 @@
     let loadAttempted = false;
     let featuredId = null;
     let featuredExpanded = false;
+    let featuredRevealed = false;
     let boardRequested = false;
     let boardId = null;
 
@@ -84,7 +136,243 @@
       return el;
     }
 
-    function matching() { return filterNotes(notes, search.value, topic.value); }
+    function matching() {
+      return filterNotes(savedOnly ? notes.filter(note => savedIds.has(note.id)) : notes, search.value, topic.value);
+    }
+
+    function persistPreferences() {
+      try {
+        win.localStorage.setItem(storageKey, JSON.stringify({ version: 1, saved: [...savedIds], motion: motionEnabled }));
+        storageAvailable = true;
+      } catch { storageAvailable = false; }
+    }
+
+    function motionAllowed() { return motionEnabled && !reducedMotion?.matches; }
+
+    function animate(el, frames, duration = 380) {
+      if (!motionAllowed() || !el?.animate) return;
+      el.getAnimations?.().forEach(animation => animation.cancel());
+      el.animate(frames, { duration, easing: 'cubic-bezier(.22,.8,.25,1)' });
+    }
+
+    function updateMotion() {
+      panel.dataset.motion = motionAllowed() ? 'on' : 'off';
+      byId('cpMotion').textContent = reducedMotion?.matches ? 'Reduced motion' : motionEnabled ? 'Motion on ✧' : 'Motion off';
+      byId('cpMotion').setAttribute('aria-pressed', String(motionAllowed()));
+      byId('cpMotion').disabled = !!reducedMotion?.matches;
+      byId('cpMotion').title = reducedMotion?.matches ? 'Following your device’s reduced-motion preference.' : 'Turn notebook animations on or off';
+      if (!motionAllowed()) panel.getAnimations?.({ subtree: true }).forEach(animation => animation.cancel());
+    }
+
+    function updateSavedUI() {
+      const count = notes.filter(note => savedIds.has(note.id)).length;
+      byId('cpDiscoverAll').setAttribute('aria-pressed', String(!savedOnly));
+      byId('cpDiscoverSaved').setAttribute('aria-pressed', String(savedOnly));
+      byId('cpDiscoverSaved').textContent = `Saved · ${count}`;
+      const saved = savedIds.has(featuredId);
+      byId('cpSaveFeatured').setAttribute('aria-pressed', String(saved));
+      byId('cpSaveFeatured').textContent = saved ? '♥ Saved' : '♡ Save idea';
+      for (const button of grid.querySelectorAll('.cp-card-save')) {
+        const isSaved = savedIds.has(button.dataset.noteId);
+        button.setAttribute('aria-pressed', String(isSaved));
+        button.textContent = isSaved ? '♥ Saved' : '♡ Save';
+      }
+      byId('cpSaveStatus').textContent = storageAvailable ? 'Saves stay in this browser · not synced.' : 'Storage unavailable — saves last for this visit only.';
+    }
+
+    function toggleSave(id) {
+      if (!notes.some(note => note.id === id)) return;
+      const adding = !savedIds.has(id);
+      if (adding) savedIds.add(id); else savedIds.delete(id);
+      persistPreferences();
+      if (savedOnly) {
+        render();
+        (featuredId ? byId('cpSaveFeatured') : byId('cpBackDiscover')).focus({ preventScroll: true });
+      } else updateSavedUI();
+      if (adding && id === featuredId) {
+        animate(byId('cpSaveBurst'), [
+          { opacity: 0, transform: 'translateY(8px) scale(.3) rotate(-35deg)' },
+          { opacity: 1, transform: 'translateY(-9px) scale(1.25) rotate(15deg)', offset: .4 },
+          { opacity: 0, transform: 'translateY(-24px) scale(.8) rotate(55deg)' },
+        ], 650);
+        animate(byId('cpSaveFeatured'), [{ transform: 'scale(1)' }, { transform: 'scale(1.09)' }, { transform: 'scale(1)' }], 350);
+      }
+    }
+
+    function updateQuickTopics() {
+      const pool = savedOnly ? notes.filter(note => savedIds.has(note.id)) : notes;
+      const counts = countTopics(pool);
+      const popular = [...counts].filter(([tag]) => tag !== 'needs-review').sort(([a, ac], [b, bc]) => bc - ac || a.localeCompare(b)).slice(0, 6).map(([tag]) => tag);
+      if (topic.value !== 'all' && !popular.includes(topic.value)) popular.push(topic.value);
+      const fragment = doc.createDocumentFragment();
+      for (const tag of ['all', ...popular]) {
+        const button = element('button', 'cp-topic-chip', tag === 'all' ? 'Surprise me' : topicLabel(tag));
+        button.type = 'button';
+        button.dataset.topic = tag;
+        button.setAttribute('aria-pressed', String(topic.value === tag));
+        button.append(element('span', '', String(tag === 'all' ? pool.length : counts.get(tag) || 0)));
+        button.addEventListener('click', () => {
+          topic.value = tag;
+          filtersChanged();
+          // Re-rendered chip takes focus without jumping the viewport.
+          [...byId('cpQuickTopics').querySelectorAll('button')].find(el => el.dataset.topic === tag)?.focus({ preventScroll: true });
+        });
+        fragment.append(button);
+      }
+      byId('cpQuickTopics').replaceChildren(fragment);
+    }
+
+    function refreshLearning() {
+      learningDay = todayKey();
+      try { learningState = learningStore.read(); learningError = ''; }
+      catch { learningError = 'Could not read your CP progress. Your existing history has not been overwritten. Check browser storage and try again.'; }
+      renderLearning();
+    }
+
+    function updateLearningButtons(summary) {
+      byId('cpMarkRead').dataset.noteId = featuredId || '';
+      byId('cpMarkUnderstood').dataset.noteId = featuredId || '';
+      byId('cpUndoRead').dataset.noteId = featuredId || '';
+      for (const button of panel.querySelectorAll('.cp-mark-read')) {
+        const read = summary.todayIds.has(button.dataset.noteId);
+        button.textContent = read ? 'Read today ✓' : 'Read it · +1';
+        button.setAttribute('aria-disabled', String(read));
+        button.dataset.read = String(read);
+      }
+      for (const button of panel.querySelectorAll('.cp-mark-understood')) {
+        const understood = summary.understoodIds.has(button.dataset.noteId);
+        button.textContent = understood ? 'Got it ✓' : 'Got it';
+        button.setAttribute('aria-pressed', String(understood));
+      }
+      for (const button of panel.querySelectorAll('.cp-undo-read')) button.hidden = !summary.todayIds.has(button.dataset.noteId);
+    }
+
+    function renderLearning() {
+      const summary = Learning.summarize(learningState, learningDay, notes);
+      const stat = (id, value, unit) => byId(id).replaceChildren(element('span', '', String(value)), element('small', '', ` ${unit}`));
+      stat('cpTodayPoints', summary.todayPoints, 'pts');
+      stat('cpTotalPoints', summary.totalPoints, 'pts');
+      stat('cpUnderstoodCount', summary.understoodIds.size, summary.understoodIds.size === 1 ? 'idea' : 'ideas');
+      stat('cpReadingStreak', summary.currentStreak, summary.currentStreak === 1 ? 'day' : 'days');
+      byId('cpBestStreak').textContent = `Best: ${summary.bestStreak} ${summary.bestStreak === 1 ? 'day' : 'days'}`;
+      byId('cpStreakNote').textContent = summary.todayPoints
+        ? 'You made room for an idea today. That counts.'
+        : summary.currentStreak ? 'A little reading today continues your streak. Your bookshelf always stays.'
+        : 'Start with one idea. Your books and total never reset when you miss a day.';
+      byId('cpLearningStorage').textContent = 'On this browser only · not synced';
+      byId('cpLearningError').hidden = !learningError;
+      byId('cpLearningError').textContent = learningError;
+      const week = doc.createDocumentFragment();
+      for (const day of summary.week) {
+        const date = new Date(`${day.date}T12:00:00Z`);
+        const item = element('span', 'cp-reading-day');
+        item.dataset.active = String(day.count > 0);
+        item.dataset.today = String(day.date === learningDay);
+        const label = `${day.date}: ${day.count} ${day.count === 1 ? 'idea' : 'ideas'} read`;
+        item.setAttribute('aria-label', label); item.title = label;
+        item.append(element('span', '', date.toLocaleDateString(undefined, { weekday: 'narrow', timeZone: 'UTC' })), element('i', '', day.count ? '✓' : '·'));
+        week.append(item);
+      }
+      byId('cpReadingWeek').replaceChildren(week);
+      const books = Learning.shelfTopics(notes, summary);
+      const shown = shelfExpanded ? books : books.slice(0, 6);
+      const rack = doc.createDocumentFragment();
+      for (const book of shown) {
+        const button = element('button', 'cp-topic-book');
+        button.type = 'button';
+        button.dataset.topic = book.tag;
+        button.dataset.color = String([...book.tag].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 6);
+        button.setAttribute('aria-pressed', String(topic.value === book.tag));
+        button.setAttribute('aria-label', `${topicLabel(book.tag)}: ${book.read} of ${book.total} ideas read, ${book.understood} understood. Open this topic.`);
+        button.setAttribute('style', `--cp-book-fill:${Math.round(book.read / book.total * 100)}%`);
+        const cover = element('span', 'cp-book-cover');
+        cover.append(element('span', 'cp-book-edition', 'THE CP COLLECTION'), element('strong', 'cp-book-name', topicLabel(book.tag)), element('span', 'cp-book-rule'), element('span', 'cp-book-count', `${book.read} / ${book.total} read`), element('span', 'cp-book-understood', `${book.understood} got it`));
+        const leaf = element('span', 'cp-book-leaf', '+1');
+        leaf.setAttribute('aria-hidden', 'true');
+        button.append(cover, leaf);
+        button.addEventListener('click', () => {
+          search.value = ''; topic.value = book.tag; savedOnly = false;
+          filtersChanged();
+          byId('cpFeaturedTitle').focus({ preventScroll: true });
+          byId('cpFeatured').scrollIntoView({ block: 'start', behavior: motionAllowed() ? 'smooth' : 'instant' });
+        });
+        rack.append(button);
+      }
+      byId('cpBooks').replaceChildren(rack);
+      byId('cpShelfMore').hidden = books.length <= 6;
+      byId('cpShelfMore').textContent = shelfExpanded ? 'Fewer books ↑' : `All ${books.length} topics ↓`;
+      byId('cpShelfMore').setAttribute('aria-expanded', String(shelfExpanded));
+      byId('cpShelfHint').textContent = notes.length ? 'Pick a book. Each idea you read fills another page.' : 'Your topic books will appear when the notebook loads.';
+      updateLearningButtons(summary);
+    }
+
+    function learningFailure() {
+      learningError = 'That change could not be saved. Your previous progress is unchanged. Check browser storage, then try again.';
+      byId('cpLearningError').textContent = learningError;
+      byId('cpLearningError').hidden = false;
+      byId('cpLearningFeedback').textContent = learningError;
+    }
+
+    function markRead(id, enabled, pop) {
+      if (!notes.some(note => note.id === id)) return;
+      let changed;
+      try {
+        learningStore.read(); // Never write over a history we cannot read.
+        changed = learningStore.setRead(id, todayKey(), enabled);
+      } catch { learningFailure(); return; }
+      refreshLearning();
+      byId('cpLearningFeedback').textContent = enabled
+        ? changed ? '+1 CP point. Another page on your bookshelf.' : 'Already counted today. Revisit tomorrow for another +1.'
+        : changed ? 'Today’s read undone. You can mark it again when you’re ready.' : 'There is no read to undo for today.';
+      if (enabled && changed) {
+        animate(pop, [
+          { opacity: 0, transform: 'translateY(6px) scale(.65)' },
+          { opacity: 1, transform: 'translateY(-20px) scale(1.15)', offset: .4 },
+          { opacity: 0, transform: 'translateY(-42px) scale(.9)' },
+        ], 850);
+        animate(byId('cpTodayPoints'), [{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], 420);
+        const note = notes.find(item => item.id === id);
+        const book = [...byId('cpBooks').querySelectorAll('.cp-topic-book')].find(item => note.tags.includes(item.dataset.topic));
+        if (book) {
+          animate(book.querySelector('.cp-book-leaf'), [
+            { opacity: 0, transform: 'translate(18px, -34px) rotate(16deg)' },
+            { opacity: 1, transform: 'translate(8px, -12px) rotate(5deg)', offset: .45 },
+            { opacity: 0, transform: 'translate(0, 18px) rotate(0)' },
+          ], 850);
+          animate(book, [{ transform: 'translateY(0) rotateY(0)' }, { transform: 'translateY(-7px) rotateY(-8deg)' }, { transform: 'translateY(0) rotateY(0)' }], 650);
+        }
+      }
+    }
+
+    function markUnderstood(id) {
+      if (!notes.some(note => note.id === id)) return;
+      let understood;
+      try {
+        const current = learningStore.read();
+        understood = !current.understood.includes(id);
+        learningStore.setUnderstood(id, understood);
+      } catch { learningFailure(); return; }
+      refreshLearning();
+      byId('cpLearningFeedback').textContent = understood ? 'Marked “Got it”. Your own little check-in—not a test.' : 'Understanding mark removed. You can come back to this idea.';
+    }
+
+    function learningActions(note) {
+      const actions = element('div', 'cp-learning-actions');
+      const read = element('button', 'cp-mark-read', 'Read it · +1');
+      const understood = element('button', 'cp-mark-understood', 'Got it');
+      const undo = element('button', 'cp-undo-read', 'Undo today’s read');
+      const pop = element('span', 'cp-point-pop', '+1');
+      pop.setAttribute('aria-hidden', 'true');
+      for (const button of [read, understood, undo]) { button.type = 'button'; button.dataset.noteId = note.id; }
+      read.setAttribute('aria-label', `Mark read today: ${note.title}`);
+      understood.setAttribute('aria-label', `Understand this idea: ${note.title}`);
+      undo.setAttribute('aria-label', `Undo today’s read: ${note.title}`);
+      read.addEventListener('click', () => markRead(note.id, true, pop));
+      understood.addEventListener('click', () => markUnderstood(note.id));
+      undo.addEventListener('click', () => markRead(note.id, false));
+      actions.append(read, understood, undo, pop);
+      return actions;
+    }
 
     // Featured and collection cards share the same safe, complete reading view.
     function ideaContent(note) {
@@ -113,26 +401,55 @@
     function updateFeaturedDisclosure() {
       byId('cpFeaturedBody').hidden = !featuredExpanded;
       byId('cpReadFeatured').setAttribute('aria-expanded', String(featuredExpanded));
-      byId('cpReadFeatured').textContent = featuredExpanded ? 'Close explanation ↑' : 'Read this idea ↓';
+      byId('cpReadFeatured').textContent = featuredExpanded ? 'Close explanation ↑' : 'Go a little deeper ↓';
+    }
+
+    function updateReveal() {
+      byId('cpFeatured').dataset.revealed = String(featuredRevealed);
+      byId('cpInsight').hidden = !featuredRevealed;
+      byId('cpReveal').setAttribute('aria-expanded', String(featuredRevealed));
+      byId('cpReveal').textContent = featuredRevealed ? 'Hide the insight ↑' : 'Reveal the insight ↗';
+      byId('cpDiscoveryKicker').textContent = featuredRevealed ? 'A DIFFERENT WAY TO SEE IT' : 'A LITTLE MENTAL DETOUR';
+      byId('cpDiscoveryPrompt').textContent = featuredRevealed ? 'Let this one sink in. Where could you use it?' : 'What’s the key idea? Take a guess in your head.';
     }
 
     function showFeatured(rotate = false) {
       const pool = matching();
       const previous = pool.find(note => note.id === featuredId);
-      const note = !rotate && previous ? previous : chooseNext(pool, featuredId);
+      const note = !rotate && previous ? previous : chooseDiscovery(pool, featuredId, seenIds);
+      const changed = note?.id !== featuredId;
+      const hasAvailableSavedIdeas = notes.some(item => savedIds.has(item.id));
       byId('cpFeatured').hidden = !note;
+      byId('cpDeckEmpty').hidden = !!note || !loaded;
+      byId('cpDeckEmptyTitle').textContent = savedOnly && !hasAvailableSavedIdeas ? 'Your pocket of good ideas.' : 'No ideas in this mix yet.';
+      byId('cpDeckEmptyText').textContent = savedOnly && !hasAvailableSavedIdeas
+        ? 'Save an idea that clicks. It’ll be waiting here.'
+        : 'Try another topic, clear your search, or explore all ideas.';
       if (!note) {
         featuredId = null;
         featuredExpanded = false;
+        featuredRevealed = false;
+        delete byId('cpFeatured').dataset.noteId;
+        for (const id of ['cpFeaturedTitle', 'cpFeaturedText', 'cpFeaturedMeta']) byId(id).textContent = '';
+        byId('cpFeaturedReview').hidden = true;
+        byId('cpReadFeatured').hidden = true;
+        byId('cpTurnPage').disabled = true;
         byId('cpFeaturedBody').replaceChildren();
         updateFeaturedDisclosure();
+        updateReveal();
+        updateSavedUI();
+        refreshLearning();
         return;
       }
+      if (changed || rotate) { featuredExpanded = false; featuredRevealed = false; }
       featuredId = note.id;
+      seenIds.add(note.id);
       byId('cpFeatured').dataset.noteId = note.id;
       byId('cpFeaturedTitle').textContent = note.title;
       byId('cpFeaturedText').textContent = note.takeaway;
       byId('cpFeaturedMeta').textContent = `${note.id} · ${note.tags.map(topicLabel).join(' / ') || 'Notebook idea'}`;
+      byId('cpFeaturedTopic').textContent = topicLabel(note.tags.find(tag => tag !== 'needs-review') || 'discovery card');
+      byId('cpDeckCaption').textContent = `${pool.length} ${savedOnly ? 'saved ' : ''}${pool.length === 1 ? 'idea' : 'ideas'} in this mix · explore at your pace`;
       byId('cpFeaturedReview').hidden = !note.tags.includes('needs-review');
       byId('cpTurnPage').disabled = pool.length < 2;
       const body = ideaContent(note);
@@ -141,6 +458,13 @@
       byId('cpReadFeatured').hidden = !hasExplanation;
       if (!hasExplanation) featuredExpanded = false;
       updateFeaturedDisclosure();
+      updateReveal();
+      updateSavedUI();
+      refreshLearning();
+      if (changed || rotate) animate(byId('cpFeatured'), [
+        { opacity: .3, transform: 'translateX(22px) rotate(1deg) scale(.985)' },
+        { opacity: 1, transform: 'translateX(0) rotate(0) scale(1)' },
+      ], 420);
     }
 
     function renderBoard(rotate = false) {
@@ -180,9 +504,11 @@
       if (!notes.some(note => note.id === id)) return false;
       search.value = '';
       topic.value = 'all';
+      savedOnly = false;
       visible = PAGE_SIZE;
       featuredId = id;
       featuredExpanded = true;
+      featuredRevealed = true;
       render();
       const title = byId('cpFeaturedTitle');
       title.tabIndex = -1;
@@ -198,7 +524,14 @@
       // A stable paper colour, unaffected by filtering, import order or wording edits.
       const color = [...note.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 3;
       el.dataset.paper = ['pink', 'butter', 'lilac'][color];
-      el.append(element('p', 'cp-card-number', `Idea ${note.id}`));
+      const topline = element('div', 'cp-card-topline');
+      const save = element('button', 'cp-card-save', '♡ Save');
+      save.type = 'button';
+      save.dataset.noteId = note.id;
+      save.setAttribute('aria-label', `Save idea: ${note.title}`);
+      save.addEventListener('click', () => toggleSave(note.id));
+      topline.append(element('p', 'cp-card-number', `Idea ${note.id}`), save);
+      el.append(topline);
       const title = element('h4', 'cp-card-title', note.title);
       title.id = `cp-title-${note.id}`;
       title.tabIndex = -1;
@@ -223,6 +556,7 @@
         disclosure.append(ideaContent(note));
         el.append(disclosure);
       }
+      el.append(learningActions(note));
       return el;
     }
 
@@ -237,21 +571,24 @@
       }
       grid.replaceChildren(fragment);
       byId('cpTotal').textContent = String(notes.length);
-      byId('cpResults').textContent = `${filtered.length} ${filtered.length === 1 ? 'idea' : 'ideas'}${topic.value !== 'all' ? ` in ${topicLabel(topic.value)}` : ''} · showing ${Math.min(visible, filtered.length)} of ${notes.length}`;
+      byId('cpResults').textContent = `${filtered.length} ${filtered.length === 1 ? 'idea' : 'ideas'}${topic.value !== 'all' ? ` in ${topicLabel(topic.value)}` : ''} · showing ${Math.min(visible, filtered.length)}`;
+      byId('cpCollectionTitle').textContent = savedOnly ? 'Saved ideas' : 'All ideas';
       byId('cpEmpty').hidden = filtered.length > 0 || !loaded;
-      byId('cpEmptyText').textContent = notes.length
+      byId('cpEmptyText').textContent = savedOnly
+        ? 'Save a discovery card to keep it here, or try a different topic or search.'
+        : notes.length
         ? 'Try a different phrase or clear your filters to turn a new page.'
         : 'Your collection is empty. Import ideas from the master notebook, then refresh here.';
       byId('cpLoadMore').hidden = filtered.length <= visible;
       byId('cpLoadMore').textContent = `More ideas (${Math.min(PAGE_SIZE, Math.max(0, filtered.length - visible))}) ↓`;
       byId('cpClear').disabled = !search.value && topic.value === 'all';
+      updateQuickTopics();
       showFeatured();
     }
 
     function updateTopics() {
       const selected = topic.value;
-      const counts = new Map();
-      for (const note of notes) for (const tag of note.tags) counts.set(tag, (counts.get(tag) || 0) + 1);
+      const counts = countTopics(notes);
       const options = [element('option', '', `All topics (${counts.size})`)];
       options[0].value = 'all';
       for (const [tag, count] of [...counts].sort(([a], [b]) => topicLabel(a).localeCompare(topicLabel(b)))) {
@@ -302,7 +639,7 @@
       }
     }
 
-    function filtersChanged() { visible = PAGE_SIZE; render(); }
+    function filtersChanged() { visible = PAGE_SIZE; seenIds.clear(); render(); }
     search.addEventListener('input', filtersChanged);
     topic.addEventListener('change', filtersChanged);
     byId('cpClear').addEventListener('click', () => {
@@ -318,15 +655,50 @@
       if (nextId) byId(`cp-title-${nextId}`)?.focus();
     });
     byId('cpTurnPage').addEventListener('click', () => showFeatured(true));
+    byId('cpReveal').addEventListener('click', () => {
+      if (!featuredId) return;
+      featuredRevealed = !featuredRevealed;
+      updateReveal();
+      if (featuredRevealed) animate(byId('cpInsight'), [
+        { opacity: 0, transform: 'translateY(12px) scale(.99)' },
+        { opacity: 1, transform: 'translateY(0) scale(1)' },
+      ], 360);
+    });
     byId('cpReadFeatured').addEventListener('click', () => {
       if (!featuredId || byId('cpReadFeatured').hidden) return;
       featuredExpanded = !featuredExpanded;
       updateFeaturedDisclosure();
+      if (featuredExpanded) animate(byId('cpFeaturedBody'), [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], 280);
     });
+    byId('cpSaveFeatured').addEventListener('click', () => toggleSave(featuredId));
+    byId('cpMarkRead').addEventListener('click', () => { if (featuredRevealed) markRead(featuredId, true, byId('cpPointPop')); });
+    byId('cpUndoRead').addEventListener('click', () => { if (featuredRevealed) markRead(featuredId, false); });
+    byId('cpMarkUnderstood').addEventListener('click', () => { if (featuredRevealed) markUnderstood(featuredId); });
+    byId('cpShelfMore').addEventListener('click', () => { shelfExpanded = !shelfExpanded; refreshLearning(); });
+    byId('cpDiscoverAll').addEventListener('click', () => { savedOnly = false; filtersChanged(); });
+    byId('cpDiscoverSaved').addEventListener('click', () => { savedOnly = true; filtersChanged(); });
+    byId('cpBackDiscover').addEventListener('click', () => {
+      savedOnly = false; search.value = ''; topic.value = 'all'; filtersChanged();
+      byId('cpDiscoverAll').focus({ preventScroll: true });
+    });
+    byId('cpMotion').addEventListener('click', () => {
+      motionEnabled = !motionEnabled;
+      persistPreferences();
+      updateMotion();
+      updateSavedUI();
+    });
+    reducedMotion?.addEventListener?.('change', updateMotion);
+    updateMotion();
+    win?.addEventListener?.('storage', event => {
+      if (event.key === null || event.key?.startsWith(learningStore.prefix)) refreshLearning();
+    });
+    win?.addEventListener?.('focus', refreshLearning);
+    doc.addEventListener?.('visibilitychange', () => { if (!doc.hidden) refreshLearning(); });
+    win?.setInterval?.(() => { if (!doc.hidden && learningDay !== todayKey()) refreshLearning(); }, 30000);
     byId('cpRefresh').addEventListener('click', load);
     byId('boardCpNext')?.addEventListener('click', () => showBoard(true));
     return { open: load, showBoard, readIdea };
   }
 
-  return { topicLabel, filterNotes, chooseNext, safeSource, validatePayload, mount };
+  return { topicLabel, filterNotes, chooseNext, chooseDiscovery, parsePreferences, safeSource, validatePayload, mount };
 });

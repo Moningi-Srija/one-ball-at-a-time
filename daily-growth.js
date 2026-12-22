@@ -81,11 +81,12 @@
     const dateLabel = date => new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' })
       .format(new Date(`${date}T12:00:00Z`));
     const storedEntry = date => entries.find(entry => entry.date === date);
-    const previousEntry = date => {
+    const dayBefore = date => {
       const previousDate = new Date(`${date}T12:00:00Z`);
       previousDate.setUTCDate(previousDate.getUTCDate() - 1);
-      return storedEntry(previousDate.toISOString().slice(0, 10));
+      return previousDate.toISOString().slice(0, 10);
     };
+    const previousEntry = date => storedEntry(dayBefore(date));
     function notifyIntention() {
       if (!active || !loaded) return;
       const dateKey = today();
@@ -149,9 +150,14 @@
     emblem.append(el('span', 'daily-growth-emblem-value', '1%'), el('span', 'daily-growth-emblem-caption', 'BETTER'));
     const identity = el('div', 'daily-growth-identity'); identity.append(emblem, copy);
     const past = button('Past days', showHistory, 'btn ghost small daily-growth-history-button');
+    const yesterdayButton = button('Yesterday', () => selectDay(dayBefore(today()), true),
+      'btn ghost small daily-growth-history-button daily-growth-yesterday-button');
+    yesterdayButton.title = 'Fill in or edit yesterday’s 1%';
+    const dayTools = el('div', 'daily-growth-day-tools');
+    dayTools.append(yesterdayButton, past);
     const stamp = el('span', 'daily-growth-stamp', 'Small steps still count'); stamp.setAttribute('aria-hidden', 'true');
     const tools = el('div', 'daily-growth-header-tools');
-    tools.append(stamp, past);
+    tools.append(stamp, dayTools);
     const header = el('div', 'daily-growth-header'); header.append(identity, tools);
     const yesterday = el('div', 'daily-growth-yesterday');
     const intentionLabel = el('span', 'daily-growth-intention-label');
@@ -280,35 +286,39 @@
 
     function renderState() {
       if (!selectedDate) return;
-      const draft = draftFor(selectedDate), current = selectedDate === today();
+      const currentDay = today();
+      const draft = draftFor(selectedDate), current = selectedDate === currentDay;
+      const isYesterday = selectedDate === dayBefore(currentDay);
       const saved = storedEntry(selectedDate);
       const reading = Boolean(loaded && saved && !draft.dirty && !editingDays.has(selectedDate)
         && !conflict && !busy && !errorText && !draftWarning);
       form.hidden = reading; reader.hidden = !reading;
       root.classList.toggle('is-reading', reading);
-      date.textContent = `${current ? 'Today' : reading ? 'Saved' : 'Editing'} · ${dateLabel(selectedDate)}`;
-      prompt.textContent = current ? 'What got a little better today?' : 'What got a little better that day?';
-      fields.improved.label.textContent = current ? 'Today, I improved…' : 'That day, I improved…';
-      fields.nextStep.label.textContent = current ? 'Tomorrow, one small step… (optional)' : 'The next day, one small step… (optional)';
+      date.textContent = `${current ? 'Today' : isYesterday ? 'Yesterday' : reading ? 'Saved' : 'Editing'} · ${dateLabel(selectedDate)}`;
+      prompt.textContent = current ? 'What got a little better today?' : isYesterday ? 'What got a little better yesterday?' : 'What got a little better that day?';
+      fields.improved.label.textContent = current ? 'Today, I improved…' : isYesterday ? 'Yesterday, I improved…' : 'That day, I improved…';
+      fields.nextStep.label.textContent = current ? 'Tomorrow, one small step… (optional)' : isYesterday ? 'Today, one small step… (optional)' : 'The next day, one small step… (optional)';
       for (const [name, field] of Object.entries(fields)) {
         field.counter.textContent = `${Logic.textLength(draft[name])} / ${Logic.MAX_LENGTH}`;
         field.input.disabled = busy || loading || reading;
       }
-      save.textContent = busy ? 'Saving…' : draft.revision !== null ? 'Save changes' : current ? 'Save today’s 1%' : 'Save this day’s 1%';
+      save.textContent = busy ? 'Saving…' : draft.revision !== null ? 'Save changes' : current ? 'Save today’s 1%' : isYesterday ? 'Save yesterday’s 1%' : 'Save this day’s 1%';
       save.disabled = busy || loading || !loaded || conflict || !draft.improved.trim();
       back.hidden = current; back.disabled = busy || loading;
       readerBack.hidden = current; readerBack.disabled = busy || loading;
       edit.disabled = busy || loading;
       past.disabled = busy || loading || !loaded;
+      yesterdayButton.disabled = busy || loading || !loaded;
+      yesterdayButton.setAttribute('aria-pressed', String(isYesterday));
       const expanded = tomorrowExpanded.get(selectedDate) ?? Boolean(draft.nextStep);
       tomorrowToggle.setAttribute('aria-expanded', String(expanded));
       tomorrowToggle.disabled = busy || loading;
-      tomorrowToggle.textContent = expanded ? '− Hide the next step' : current ? '+ A small step for tomorrow' : '+ A small step for the next day';
+      tomorrowToggle.textContent = expanded ? '− Hide the next step' : current ? '+ A small step for tomorrow' : isYesterday ? '+ A small step for today' : '+ A small step for the next day';
       fields.nextStep.row.hidden = !expanded;
-      readerKicker.textContent = current ? 'TODAY’S 1%' : 'THAT DAY’S 1%';
+      readerKicker.textContent = current ? 'TODAY’S 1%' : isYesterday ? 'YESTERDAY’S 1%' : 'THAT DAY’S 1%';
       reflection.textContent = reading ? saved.improved : '';
       next.hidden = !reading || !saved.nextStep;
-      nextLabel.textContent = current ? 'Tomorrow’s next step' : 'The next day’s step';
+      nextLabel.textContent = current ? 'Tomorrow’s next step' : isYesterday ? 'Today’s next step' : 'The next day’s step';
       nextValue.textContent = reading ? saved.nextStep : '';
       const previous = previousEntry(selectedDate);
       yesterday.hidden = !previous?.nextStep;

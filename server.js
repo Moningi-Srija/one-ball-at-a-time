@@ -510,6 +510,7 @@ app.get(['/', '/index.html', '/demo'], sendIndex);
 app.get('/demo/', (req, res) => res.redirect(308, '/demo'));
 app.get('/style.css', (req, res) => res.sendFile(path.join(__dirname, 'style.css')));
 app.get('/studio-theme.css', (req, res) => res.sendFile(path.join(__dirname, 'studio-theme.css')));
+app.get('/cp-discovery.css', (req, res) => res.sendFile(path.join(__dirname, 'cp-discovery.css')));
 app.get('/studio-charts.js', (req, res) => res.sendFile(path.join(__dirname, 'studio-charts.js')));
 app.get('/app.js', (req, res) => res.sendFile(path.join(__dirname, 'app.js')));
 app.get('/winter-arc-logic.js', (req, res) => res.sendFile(path.join(__dirname, 'winter-arc-logic.js')));
@@ -517,6 +518,7 @@ app.get('/goal-calendar-logic.js', (req, res) => res.sendFile(path.join(__dirnam
 app.get('/notes-logic.js', (req, res) => res.sendFile(path.join(__dirname, 'notes-logic.js')));
 app.get('/board-slots.js', (req, res) => res.sendFile(path.join(__dirname, 'board-slots.js')));
 app.get('/cp-notebook.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-notebook.js')));
+app.get('/cp-learning.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-learning.js')));
 for (const file of ['day-plan-logic.js', 'day-plan.js', 'progress-logic.js', 'progress-rewards.js', 'progress-floating.js', 'progress.js', 'laptop-logic.js', 'laptop.js', 'focus-sound.js', 'daily-growth-logic.js', 'daily-growth.js', 'widget-collections.js']) {
   app.get(`/${file}`, (req, res) => res.sendFile(path.join(__dirname, file)));
 }

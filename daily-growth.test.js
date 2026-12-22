@@ -47,7 +47,7 @@ class Element {
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
 }
 
-function setup({ demo = false, request, storage = memoryStorage(), session = memoryStorage(), ResizeObserver, fonts } = {}) {
+function setup({ demo = false, request, storage = memoryStorage(), session = memoryStorage(), ResizeObserver, fonts, timeZone = 'UTC' } = {}) {
   let instant = '2026-12-09T12:00:00.000Z', unauthorized = 0;
   const root = new Element('section'), body = new Element('body'); body.append(root);
   const windowEvents = new Map();
@@ -62,7 +62,7 @@ function setup({ demo = false, request, storage = memoryStorage(), session = mem
   const ui = mount({ document, demo, request: request || (async () => ({ entries: [] })),
     toast: message => toasts.push(message), onUnauthorized: () => { unauthorized++; },
     onChange: value => intentions.push(value),
-    now: () => new Date(instant), timeZone: () => 'UTC' });
+    now: () => new Date(instant), timeZone: () => timeZone });
   const visible = node => !node.hidden && (!node.parent || visible(node.parent));
   const button = label => {
     const dialog = body.querySelector('dialog');
@@ -88,6 +88,99 @@ const entry = (date = '2026-12-09', extra = {}) => ({
   createdAt: `${date}T12:00:00.000Z`, updatedAt: `${date}T12:00:00.000Z`, ...extra,
 });
 const payload = extra => ({ improved: 'I tried.', nextStep: '', timeZone: 'UTC', revision: null, ...extra });
+
+test('Yesterday creates a skipped entry, keeps today’s draft, and updates today’s confirmed intention', async () => {
+  const view = setup({ demo: true });
+  await view.ui.open();
+  await view.type('improved', 'Today’s unfinished thought');
+  await view.button('Yesterday').click();
+  assert.equal(view.input('improved').value, '');
+  assert.equal(view.button('Yesterday').getAttribute('aria-pressed'), 'true');
+  assert.match(view.root.querySelector('.daily-growth-date').textContent, /Yesterday · Dec 8, 2026/);
+  assert.equal(view.root.querySelector('.daily-growth-prompt').textContent, 'What got a little better yesterday?');
+  assert.equal(view.button('Save yesterday’s 1%').disabled, true);
+  await view.type('improved', 'I understood one small idea yesterday.');
+  await view.type('nextStep', 'Try using it today.');
+  assert.equal(view.root.querySelector('.daily-growth-field-tomorrow').querySelector('label').textContent, 'Today, one small step… (optional)');
+  await view.submit();
+  const saved = JSON.parse(view.storage.getItem(DEMO_KEY)).entries;
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].date, '2026-12-08');
+  assert.equal(saved[0].improved, 'I understood one small idea yesterday.');
+  assert.equal(view.root.querySelector('.daily-growth-reader-kicker').textContent, 'YESTERDAY’S 1%');
+  assert.deepEqual(view.intentions.at(-1), { dateKey: '2026-12-09', text: 'Try using it today.' });
+  await view.button('Back to today').click();
+  assert.equal(view.input('improved').value, 'Today’s unfinished thought');
+  assert.equal(view.button('Yesterday').getAttribute('aria-pressed'), 'false');
+  assert.equal(view.root.querySelector('.daily-growth-intention-value').textContent, 'Try using it today.');
+  await view.button('Past days').click();
+  assert.match(view.text(view.body.querySelector('dialog')), /Dec 8, 2026.*I understood one small idea yesterday/);
+});
+
+test('Yesterday edits the same saved entry without creating a duplicate or affecting today', async () => {
+  const view = setup({ demo: true }); await view.ui.open();
+  await view.type('improved', 'Today is separate.'); await view.submit();
+  await view.button('Yesterday').click();
+  await view.type('improved', 'Forgot to log this.'); await view.submit();
+  await view.button('Back to today').click();
+  await view.button('Yesterday').click();
+  assert.equal(view.input('improved').value, 'Forgot to log this.');
+  assert.ok(view.button('Save changes'));
+  await view.type('improved', 'A clearer yesterday reflection.'); await view.submit();
+  const records = JSON.parse(view.storage.getItem(DEMO_KEY)).entries;
+  assert.equal(records.length, 2);
+  assert.equal(records.find(item => item.date === '2026-12-08').revision, 1);
+  assert.equal(records.find(item => item.date === '2026-12-09').improved, 'Today is separate.');
+  const reload = setup({ demo: true, storage: view.storage }); await reload.ui.open();
+  await reload.button('Yesterday').click();
+  assert.equal(reload.input('improved').value, 'A clearer yesterday reflection.');
+});
+
+test('switching between today and yesterday keeps both unsaved drafts through a reload', async () => {
+  const view = setup(); await view.ui.open();
+  await view.type('improved', 'Today draft');
+  await view.button('Yesterday').click(); await view.type('improved', 'Yesterday draft');
+  const reload = setup({ session: view.session }); await reload.ui.open();
+  assert.equal(reload.input('improved').value, 'Yesterday draft');
+  await reload.button('Back to today').click();
+  assert.equal(reload.input('improved').value, 'Today draft');
+  await reload.button('Yesterday').click();
+  assert.equal(reload.input('improved').value, 'Yesterday draft');
+});
+
+test('Yesterday uses local calendar arithmetic across years, leap days and daylight-saving changes', async () => {
+  for (const [instant, timeZone, previousDay] of [
+    ['2026-12-31T20:00:00Z', 'Asia/Kolkata', '2026-12-31'],
+    ['2028-03-01T12:00:00Z', 'UTC', '2028-02-29'],
+    ['2026-03-09T04:30:00Z', 'America/New_York', '2026-03-08'],
+  ]) {
+    const view = setup({ demo: true, timeZone }); view.advance(instant); await view.ui.open();
+    await view.button('Yesterday').click(); await view.type('improved', 'A small improvement.'); await view.submit();
+    assert.equal(JSON.parse(view.storage.getItem(DEMO_KEY)).entries[0].date, previousDay);
+  }
+});
+
+test('a yesterday save uses the existing dated API and keeps its draft when the request fails', async () => {
+  const calls = [];
+  let rejectSave;
+  const view = setup({ request: async (url, options) => {
+    if (!options) return { entries: [] };
+    calls.push({ url, options });
+    return new Promise((_resolve, reject) => { rejectSave = reject; });
+  } });
+  await view.ui.open(); await view.button('Yesterday').click();
+  await view.type('improved', 'Keep this yesterday draft.');
+  const saving = view.submit();
+  assert.equal(view.button('Yesterday').disabled, true);
+  assert.equal(view.button('Back to today').disabled, true);
+  assert.equal(calls[0].url, '/api/daily-growth/2026-12-08');
+  assert.equal(calls[0].options.method, 'PUT');
+  assert.equal(calls[0].options.body.revision, null);
+  rejectSave(new Error('Offline')); await saving;
+  assert.equal(view.input('improved').value, 'Keep this yesterday draft.');
+  assert.match(view.text(view.root), /Save not confirmed/);
+  assert.equal(view.toasts.length, 0);
+});
 
 test('widget callback exposes only yesterday’s confirmed plan for today, including when browsing history', async () => {
   let entries = [entry('2026-12-08', { nextStep: 'Try one example.' }), entry('2026-12-09', { nextStep: 'For tomorrow only.' })];
@@ -155,7 +248,7 @@ test('journal editor keeps accessible labels while badge stickers stay decorativ
   assert.equal(view.root.querySelector('.daily-growth-emblem-value').textContent, '1%');
   assert.equal(view.root.querySelector('.daily-growth-field-kicker'), null);
   assert.equal(view.root.querySelector('.daily-growth-prompt').textContent, 'What got a little better today?');
-  assert.equal(view.root.querySelector('.daily-growth-header-tools').querySelector('button'), view.button('Past days'));
+  assert.deepEqual(view.root.querySelector('.daily-growth-day-tools').querySelectorAll('button'), [view.button('Yesterday'), view.button('Past days')]);
   for (const [name, modifier, required] of [
     ['improved', 'today', true], ['nextStep', 'tomorrow', false],
   ]) {
@@ -198,12 +291,12 @@ test('history Edit opens the past-day editor and its confirmed save has an accur
     : { entries: [entry('2026-12-08')] } });
   await view.ui.open(); await view.button('Past days').click(); await view.button('Edit').click();
   assert.equal(view.root.querySelector('form').hidden, false);
-  assert.equal(view.root.querySelector('.daily-growth-prompt').textContent, 'What got a little better that day?');
+  assert.equal(view.root.querySelector('.daily-growth-prompt').textContent, 'What got a little better yesterday?');
   assert.equal(view.button('Save changes').disabled, false);
   await view.submit();
-  assert.equal(view.root.querySelector('.daily-growth-reader-kicker').textContent, 'THAT DAY’S 1%');
+  assert.equal(view.root.querySelector('.daily-growth-reader-kicker').textContent, 'YESTERDAY’S 1%');
   assert.equal(view.root.querySelector('form').hidden, true);
-  assert.match(view.root.querySelector('.daily-growth-date').textContent, /Saved · Dec 8/);
+  assert.match(view.root.querySelector('.daily-growth-date').textContent, /Yesterday · Dec 8/);
   await view.button('Back to today').click();
   assert.equal(view.root.querySelector('form').hidden, false);
   assert.equal(view.input('improved').value, '');
@@ -411,7 +504,7 @@ test('midnight preserves the old draft with its date until explicitly returning 
   const view = setup({ demo: true }); await view.ui.open();
   await view.type('improved', 'Yesterday was a small start.');
   view.advance('2026-12-10T01:00:00Z'); view.ui.tick();
-  assert.match(view.root.querySelector('.daily-growth-date').textContent, /Editing · Dec 9/);
+  assert.match(view.root.querySelector('.daily-growth-date').textContent, /Yesterday · Dec 9/);
   assert.equal(view.input('improved').value, 'Yesterday was a small start.');
   await view.submit();
   assert.equal(JSON.parse(view.storage.getItem(DEMO_KEY)).entries[0].date, '2026-12-09');
@@ -502,7 +595,7 @@ test('midnight keeps an unsaved plan with its original day and only saved next s
   const view = setup({ request: async () => ({ entries: records }) }); await view.ui.open();
   await view.type('nextStep', 'An unsaved different plan.');
   view.advance('2026-12-10T00:01:00Z'); view.ui.tick();
-  assert.match(view.root.querySelector('.daily-growth-date').textContent, /Editing · Dec 9/);
+  assert.match(view.root.querySelector('.daily-growth-date').textContent, /Yesterday · Dec 9/);
   assert.equal(view.input('nextStep').value, 'An unsaved different plan.');
   assert.equal(view.root.querySelector('.daily-growth-intention-label').textContent, 'The intention for this day');
   assert.equal(view.root.querySelector('.daily-growth-intention-value').textContent, 'The intention for December 9.');
