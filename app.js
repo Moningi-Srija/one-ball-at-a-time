@@ -786,6 +786,7 @@ function renderDayClock() {
   clock.parentElement.setAttribute('aria-label', `${timeLeft} left today`);
   if (reminderDayKey && reminderDayKey !== localDateKey()) renderReminders();
   dailyGrowthUI.tick();
+  habitsUI.tick();
 }
 
 function startOfDay(d) { const x = new Date(d); x.setHours(0,0,0,0); return x; }
@@ -1167,7 +1168,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
-    if (btn.dataset.tab === 'board') { renderBoard(true); laptopUI.open(); dailyGrowthUI.open(); }
+    if (btn.dataset.tab === 'board') { renderBoard(true); laptopUI.open(); dailyGrowthUI.open(); habitsUI.open(); }
     if (btn.dataset.tab === 'goal-calendar') { renderGoalCalendar(); dayPlanUI.open(); }
     if (btn.dataset.tab === 'countdowns') renderCountdowns();
     if (btn.dataset.tab === 'notes') {
@@ -7059,6 +7060,10 @@ const dailyGrowthUI = window.DailyGrowthUI.mount({
   onChange: confirmAndroidWidgetDailyIntention,
   onUnauthorized: () => showLogin('Your session expired. Sign in to load your daily check-in again.'),
 });
+const habitsUI = window.HabitsUI.mount({
+  document, demo: DEMO_MODE, request: apiRequest, toast: showToast,
+  onUnauthorized: () => showLogin('Your session expired. Sign in to load your habits again.'),
+});
 const dayPlanUI = window.DayPlanUI.mount({
   document, demo: DEMO_MODE, request: apiRequest, toast: showToast,
   categoryMeta: focusCategoryMeta,
@@ -7098,6 +7103,7 @@ resetDemoButton.addEventListener('click', () => {
   progressUI.resetDemo();
   laptopUI.resetDemo();
   dailyGrowthUI.resetDemo();
+  habitsUI.resetDemo();
   dayPlanUI.resetDemo();
   window.location.reload();
 });
@@ -7109,6 +7115,7 @@ function showLogin(message) {
   progressUI.close();
   laptopUI.close();
   dailyGrowthUI.close();
+  habitsUI.close();
   globalThis.CPNotebook?.close();
   dayPlanUI.close();
   if (message) {
@@ -7189,6 +7196,7 @@ async function startApp() {
   laptopUI.open();
   updateFocusMiniTimer();
   dailyGrowthUI.open();
+  habitsUI.open();
   window.CPNotebook?.startSync({ request: apiRequest, onUnauthorized: () => showLogin('Your session expired. Sign in to sync your CP bookshelf.') });
   if (!DEMO_MODE && typeof window.oneBallWidget?.postMessage === 'function') refreshAndroidWidgetSnapshot();
   updateFocusDocumentTitle();

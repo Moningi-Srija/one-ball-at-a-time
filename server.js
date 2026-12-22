@@ -11,6 +11,8 @@ const { createLaptopStore } = require('./laptop-store');
 const { registerLaptopRoutes } = require('./laptop-routes');
 const { createDailyGrowthStore } = require('./daily-growth-store');
 const { registerDailyGrowthRoutes } = require('./daily-growth-routes');
+const { createHabitsStore } = require('./habits-store');
+const { registerHabitsRoutes } = require('./habits-routes');
 const { createCPProgressStore } = require('./cp-progress-store');
 const { registerCPProgressRoutes } = require('./cp-progress-routes');
 const { registerDayPlanRoutes } = require('./day-plan-routes');
@@ -501,6 +503,7 @@ app.delete('/api/focus-sessions/:id', requireAuth, async (req, res) => {
 registerProgressRoutes(app, requireAuth, createProgressStore(db.pool));
 registerLaptopRoutes(app, requireAuth, createLaptopStore(db.pool));
 registerDailyGrowthRoutes(app, requireAuth, createDailyGrowthStore(db.pool));
+registerHabitsRoutes(app, requireAuth, createHabitsStore(db.pool));
 const cpProgressStore = createCPProgressStore(db.pool);
 registerCPProgressRoutes(app, requireAuth, cpProgressStore);
 registerDayPlanRoutes(app, requireAuth, db, cpProgressStore);
@@ -525,7 +528,7 @@ app.get('/cp-notebook.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-n
 app.get('/cp-learning.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-learning.js')));
 app.get('/cp-sync-logic.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-sync-logic.js')));
 app.get('/cp-progress-sync.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-progress-sync.js')));
-for (const file of ['day-plan-logic.js', 'day-plan.js', 'progress-logic.js', 'progress-rewards.js', 'progress-floating.js', 'progress.js', 'laptop-logic.js', 'laptop.js', 'focus-sound.js', 'daily-growth-logic.js', 'daily-growth.js', 'widget-collections.js']) {
+for (const file of ['day-plan-logic.js', 'day-plan.js', 'progress-logic.js', 'progress-rewards.js', 'progress-floating.js', 'progress.js', 'laptop-logic.js', 'laptop.js', 'focus-sound.js', 'daily-growth-logic.js', 'daily-growth.js', 'habits-logic.js', 'habits.js', 'widget-collections.js']) {
   app.get(`/${file}`, (req, res) => res.sendFile(path.join(__dirname, file)));
 }
 // Only the validated, privacy-filtered export is served. Never expose the master file.

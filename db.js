@@ -2,6 +2,7 @@ const { Pool } = require('pg');
 const { initProgressSchema } = require('./progress-store');
 const { initLaptopSchema } = require('./laptop-store');
 const { initDailyGrowthSchema } = require('./daily-growth-store');
+const { initHabitsSchema } = require('./habits-store');
 const { initCPProgressSchema } = require('./cp-progress-store');
 const { defaultWinterArcSettings } = require('./winter-arc-logic');
 const { defaultSettings: defaultSlotSettings } = require('./board-slots');
@@ -218,6 +219,7 @@ async function init() {
 
     await initProgressSchema(client);
     await initDailyGrowthSchema(client);
+    await initHabitsSchema(client);
     await initCPProgressSchema(client);
     await initLaptopSchema(client);
     await client.query('COMMIT');

@@ -100,6 +100,7 @@ test('logout closes private check-ins and the shared day clock forwards a midnig
     clearAndroidWidgetSnapshot() {},
     progressUI: { close() {} }, laptopUI: { close() {} }, dayPlanUI: { close() {} },
     dailyGrowthUI: { close: () => calls.push('close'), tick: () => calls.push('tick') },
+    habitsUI: { close() {}, tick() {} },
     sessionNotice: node, loginScreen: node, appRoot: node, pinInput: node,
     setTimeout: callback => callback(),
     document: { getElementById: () => node },
@@ -124,6 +125,7 @@ test('resetting the public demo also clears its independent daily check-in store
       resetDemoButton: { addEventListener: (_name, listener) => { click = listener; } },
       localStorage: { removeItem() {} }, progressUI: { resetDemo() {} }, laptopUI: { resetDemo() {} },
       dailyGrowthUI: { resetDemo: () => calls.push('reset-growth') }, dayPlanUI: { resetDemo() {} },
+      habitsUI: { resetDemo() {} },
       window: { confirm: () => true, location: { reload: () => calls.push('reload') } },
     });
     vm.runInContext(app.slice(start, end + 4), context);
