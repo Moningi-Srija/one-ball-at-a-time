@@ -4351,6 +4351,7 @@ function renderFocusRoom() {
       <p id="activeFocusStarted"></p>
       <div class="focus-active-note" id="activeFocusNote" hidden></div>
       <div class="focus-goal-message" id="activeFocusGoal"></div>
+      <div class="focus-shared-block" id="focusSharedBlock"></div>
       <div class="focus-controls">
         <button class="btn ghost" id="toggleFocusSession" type="button"></button>
         <button class="btn ghost focus-float-button" id="floatFocusSession" type="button">Float timer ↗</button>
@@ -4374,6 +4375,7 @@ function renderFocusRoom() {
   document.getElementById('floatFocusSession').addEventListener('click', toggleFocusPictureInPicture);
   document.getElementById('finishFocusSession').addEventListener('click', openFocusFinishModal);
   document.getElementById('cancelFocusSession').addEventListener('click', cancelActiveFocusSession);
+  dayPlanUI.renderSessionChecklist(document.getElementById('focusSharedBlock'), activeFocusSession.id);
   updateActiveFocusDisplay();
 }
 
@@ -4541,6 +4543,7 @@ async function startFocusSession(event) {
         if (!opened && activeFocusSession) showToast('Session started. Click “Float timer” if the browser blocked the floating window.');
       });
     }
+    return activeFocusSession;
   } catch (error) {
     if (widgetEpoch !== androidWidgetEpoch || focusRevision !== focusSessionRevision) return;
     if (error.status === 409) {
@@ -4944,11 +4947,15 @@ function renderFocusCharts(entries) {
       datasets: [{
         label: 'Focus minutes',
         data: minutes,
-        backgroundColor: minutes.map(value => value > 0 ? '#c0376a' : '#f1d7e0'),
-        borderColor: '#b84d76',
-        borderWidth: 1,
-        borderRadius: 7,
-        maxBarThickness: 34,
+        backgroundColor: context => {
+          const { ctx, chartArea } = context.chart;
+          if (!chartArea) return '#dd267c';
+          const fill = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top);
+          fill.addColorStop(0, '#ce1368'); fill.addColorStop(1, '#fa77b4'); return fill;
+        },
+        borderWidth: 0,
+        borderRadius: 16,
+        maxBarThickness: 48,
       }],
     },
     options: baseChartOptions({
@@ -4958,8 +4965,8 @@ function renderFocusCharts(entries) {
         tooltip: { callbacks: { label: item => `${item.raw} focused minute${item.raw === 1 ? '' : 's'}` } },
       },
       scales: {
-        x: { ticks: { color: CHART_COLORS.text, font: { family: 'Poppins', size: 10 }, maxRotation: 45, minRotation: labels.length > 12 ? 35 : 0 }, grid: { color: CHART_COLORS.grid } },
-        y: { ticks: { color: CHART_COLORS.text, font: { family: 'Poppins', size: 10 }, callback: value => `${value}m` }, grid: { color: CHART_COLORS.grid }, beginAtZero: true },
+        x: { border: { display: false }, ticks: { color: CHART_COLORS.text, font: { family: 'DM Sans', size: 11 }, maxRotation: 45, minRotation: labels.length > 12 ? 35 : 0 }, grid: { display: false } },
+        y: { border: { display: false, dash: [3, 4] }, ticks: { color: CHART_COLORS.text, font: { family: 'DM Sans', size: 11 }, callback: value => `${value}m` }, grid: { color: CHART_COLORS.grid }, beginAtZero: true },
       },
     }),
   });
@@ -5312,7 +5319,7 @@ function renderFocusSneak() {
       maintainAspectRatio: false,
       plugins: { legend: { display: false }, tooltip: { callbacks: { label: item => `${item.raw} focused minute${item.raw === 1 ? '' : 's'}` } } },
       scales: {
-        x: { ticks: { color: CHART_COLORS.text, font: { family: 'Poppins', size: 9 } }, grid: { display: false } },
+        x: { ticks: { color: CHART_COLORS.text, font: { family: 'DM Sans', size: 10 } }, grid: { display: false } },
         y: { display: false, beginAtZero: true },
       },
     },
@@ -5421,7 +5428,7 @@ document.addEventListener('keydown', event => {
 
 // ---------- Analytics ----------
 
-const CHART_COLORS = { text: '#7b5665', grid: 'rgba(207, 113, 147, 0.2)', accent: '#c0376a', accent2: '#98621f', accent3: '#99507f' };
+const CHART_COLORS = { text: '#78667f', grid: '#ecdfef', accent: '#cf196b', accent2: '#a86626', accent3: '#9563c0' };
 let charts = {};
 const analytics = { period: 'week' };
 let analyticsCategoryId = 'glow_up';
@@ -5601,11 +5608,11 @@ function baseChartOptions(extra) {
   return Object.assign({
     responsive: true,
     plugins: {
-      legend: { labels: { color: CHART_COLORS.text, font: { family: 'Poppins', size: 11 } } }
+      legend: { labels: { color: CHART_COLORS.text, font: { family: 'DM Sans', size: 11 } } }
     },
     scales: {
-      x: { ticks: { color: CHART_COLORS.text, font: { family: 'Poppins', size: 10 } }, grid: { color: CHART_COLORS.grid } },
-      y: { ticks: { color: CHART_COLORS.text, font: { family: 'Poppins', size: 10 } }, grid: { color: CHART_COLORS.grid }, beginAtZero: true }
+      x: { border: { display: false }, ticks: { color: CHART_COLORS.text, font: { family: 'DM Sans', size: 11 } }, grid: { display: false } },
+      y: { border: { display: false }, ticks: { color: CHART_COLORS.text, font: { family: 'DM Sans', size: 11 } }, grid: { color: CHART_COLORS.grid }, beginAtZero: true }
     }
   }, extra);
 }
@@ -5659,11 +5666,11 @@ function renderCharts() {
       },
       scales: {
         x: {
-          ticks: { color: CHART_COLORS.text, font: { family: 'Poppins', size: 10 }, maxRotation: 50, minRotation: 40 },
+          ticks: { color: CHART_COLORS.text, font: { family: 'DM Sans', size: 11 }, maxRotation: 50, minRotation: 40 },
           grid: { color: CHART_COLORS.grid }
         },
         y: {
-          ticks: { color: CHART_COLORS.text, font: { family: 'Poppins', size: 10 }, precision: 0 },
+          ticks: { color: CHART_COLORS.text, font: { family: 'DM Sans', size: 11 }, precision: 0 },
           grid: { color: CHART_COLORS.grid },
           beginAtZero: true
         }
@@ -5684,7 +5691,7 @@ function renderCharts() {
         borderWidth: 2,
       }]
     },
-    options: { responsive: true, plugins: { legend: { position: 'right', labels: { color: CHART_COLORS.text, boxWidth: 12, font: { family: 'Poppins', size: 11 } } } } }
+    options: { responsive: true, plugins: { legend: { position: 'right', labels: { color: CHART_COLORS.text, boxWidth: 12, font: { family: 'DM Sans', size: 11 } } } } }
   });
 
   charts.dow = new Chart(document.getElementById('dowChart'), {
@@ -5763,11 +5770,11 @@ function renderCategoryHistoryChart() {
       },
       scales: {
         x: {
-          ticks: { color: CHART_COLORS.text, font: { family: 'Poppins', size: 10 }, maxRotation: 50, minRotation: 40 },
+          ticks: { color: CHART_COLORS.text, font: { family: 'DM Sans', size: 11 }, maxRotation: 50, minRotation: 40 },
           grid: { color: CHART_COLORS.grid }
         },
         y: {
-          ticks: { color: CHART_COLORS.text, font: { family: 'Poppins', size: 10 }, precision: 0 },
+          ticks: { color: CHART_COLORS.text, font: { family: 'DM Sans', size: 11 }, precision: 0 },
           grid: { color: CHART_COLORS.grid },
           beginAtZero: true
         }
@@ -6297,9 +6304,8 @@ function renderExpenseCharts(entries) {
           data: seriesPaise.map(value => value / 100),
           backgroundColor: '#e66c9a',
           hoverBackgroundColor: '#c0376a',
-          borderColor: '#b84d76',
-          borderWidth: 1,
-          borderRadius: 5,
+          borderWidth: 0,
+          borderRadius: 12,
           minBarLength: 0,
         }],
       },
@@ -7041,9 +7047,10 @@ const dailyGrowthUI = window.DailyGrowthUI.mount({
 });
 const dayPlanUI = window.DayPlanUI.mount({
   document, demo: DEMO_MODE, request: apiRequest, toast: showToast,
+  categoryMeta: focusCategoryMeta,
   getState: () => ({ active, log, goalCalendar }),
   onUnauthorized: () => showLogin('Your session expired. Sign in to load your day plan again.'),
-  startFocus: block => {
+  startFocus: async block => {
     if (activeFocusSession || focusLoadError || focusActionPending) {
       document.querySelector('[data-tab="focus"]').click();
       showToast(activeFocusSession ? 'Your current Focus session is still open. Finish or discard it before starting this block.' : 'Please reload Focus before starting.');
@@ -7053,7 +7060,7 @@ const dayPlanUI = window.DayPlanUI.mount({
       plannedMinutes: block.durationMinutes, label: block.title.slice(0, 120), category: block.category || '', note: '' });
     document.querySelector('[data-tab="focus"]').click();
     // Reuse the existing start/validation path; moving blocks never edits sessions.
-    document.getElementById('focusStartForm')?.requestSubmit();
+    return startFocusSession({ preventDefault() {} });
   },
 });
 

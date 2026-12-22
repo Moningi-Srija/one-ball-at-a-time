@@ -40,7 +40,7 @@
     const ids = new Set();
     const blocks = [];
     for (const b of payload.blocks) {
-      if (!exactKeys(b, ['id', 'date', 'startMinute', 'durationMinutes', 'title', 'sourceType', 'sourceId', 'category', 'completed'])
+      if (!exactKeys(b, ['id', 'date', 'startMinute', 'durationMinutes', 'title', 'sourceType', 'sourceId', 'category', 'completed', 'checklist', 'focusSessionId'])
         || !cleanText(b.id, 100) || ids.has(b.id)) return invalid('Each block needs a unique ID.');
       ids.add(b.id);
       if (!validDate(b.date) || !integer(b.startMinute, 0, 1439) || !integer(b.durationMinutes, 5, 720)
@@ -50,7 +50,19 @@
       if (!['custom', 'task', 'goal'].includes(b.sourceType)
         || (b.sourceType === 'custom' ? b.sourceId !== null : !cleanText(b.sourceId, 100))
         || (b.category !== null && !cleanText(b.category, 60))) return invalid('Invalid linked task.');
-      blocks.push({ ...b, title: b.title.trim() });
+      const normalized = { ...b, title: b.title.trim() };
+      if (b.checklist !== undefined) {
+        if (!Array.isArray(b.checklist) || b.checklist.length > 3) return invalid('A shared block can hold up to 3 tasks.');
+        const itemIds = new Set();
+        for (const item of b.checklist) {
+          if (!exactKeys(item, ['id', 'title', 'completed']) || !cleanText(item.id, 100) || itemIds.has(item.id)
+            || !cleanText(item.title, 160) || typeof item.completed !== 'boolean') return invalid('Each checklist task needs a unique ID and a title of up to 160 characters.');
+          itemIds.add(item.id);
+        }
+        normalized.checklist = b.checklist.map(item => ({ ...item, title: item.title.trim() }));
+      }
+      if (b.focusSessionId !== undefined && b.focusSessionId !== null && !cleanText(b.focusSessionId, 100)) return invalid('Invalid Focus session link.');
+      blocks.push(normalized);
     }
     const r = payload.reminders;
     if (!exactKeys(r, ['upcoming', 'leadMinutes', 'summary', 'summaryMinute', 'quietStart', 'quietEnd'])
@@ -60,13 +72,14 @@
   }
 
   function resolve(block, state) {
-    if (block.sourceType === 'custom') return { ...block, unavailable: false };
+    const checklistDone = block.checklist?.length > 0 && block.checklist.every(item => item.completed);
+    if (block.sourceType === 'custom') return { ...block, completed: block.completed || checklistDone, unavailable: false };
     const current = block.sourceType === 'task' ? (state.active || []).find(t => t.id === block.sourceId)
       : (state.goalCalendar?.goals || []).find(g => g.id === block.sourceId);
     const finished = block.sourceType === 'task' ? (state.log || []).find(t => t.id === block.sourceId) : null;
     const source = current || finished;
     return { ...block, title: source?.title || block.title, category: source?.category || block.category,
-      completed: block.completed || !!finished || !!current?.completed,
+      completed: block.completed || checklistDone || !!finished || !!current?.completed,
       unavailable: !source };
   }
   function quiet(minute, r) {
@@ -92,7 +105,7 @@
       if (expiresAt <= now || dueAt > now + 2 * 86400000 || quiet(minuteInZone(dueAt, plan.timeZone), plan.reminders)) continue;
       events.push({ id: `block:${b.id}:${startsAt}:${plan.reminders.leadMinutes}`, kind: 'block', blockId: b.id,
         dueAt, expiresAt, lateUntil: startsAt + Math.min(5, b.durationMinutes) * 60000, startsAt, endsAt: expiresAt,
-        title: b.title, body: `${time(b.startMinute)} · ${b.durationMinutes} minutes. One task, one sitting.` });
+        title: b.title, body: `${time(b.startMinute)} · ${b.durationMinutes} minutes. ${b.checklist?.length ? `${b.checklist.length} tasks, one shared block.` : 'One task, one sitting.'}` });
     }
     if (plan.reminders.summary && !quiet(plan.reminders.summaryMinute, plan.reminders)) {
       for (let offset = 0; offset < 2; offset++) {
@@ -129,5 +142,18 @@
       return placed.map(b => ({ ...b, columns: columns.length }));
     });
   }
-  return { MAX_BLOCKS, defaults, validate, epoch, resolve, quiet, minuteInZone, time, reminderSnapshot, layout, validDate };
+  // This is a view of the schedule, not proof that a Focus session is running.
+  function dayOverview(blocks, date, zone, now = Date.now()) {
+    const today = Calendar.dateKeyInTimeZone(new Date(now), zone);
+    const period = date === today ? 'today' : date < today ? 'past' : 'future';
+    const pending = blocks.filter(b => b.date === date && !b.completed && !b.unavailable)
+      .map(b => ({ block: b, start: epoch(b.date, b.startMinute, zone) }))
+      .filter(item => item.start !== null).sort((a, b) => a.start - b.start || a.block.id.localeCompare(b.block.id));
+    const current = period === 'today' ? pending.filter(item => item.start <= now && now < item.start + item.block.durationMinutes * 60000) : [];
+    const next = period === 'past' ? null : pending.find(item => period === 'future' || item.start > now);
+    return { period, current: current[0]?.block || null, next: next?.block || null,
+      overlapping: Math.max(0, current.length - 1),
+      earlier: period === 'today' ? pending.filter(item => item.start + item.block.durationMinutes * 60000 <= now).length : 0 };
+  }
+  return { MAX_BLOCKS, defaults, validate, epoch, resolve, quiet, minuteInZone, time, reminderSnapshot, layout, dayOverview, validDate };
 });

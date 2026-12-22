@@ -15,9 +15,11 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/studio-theme.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" integrity="sha384-NrKB+u6Ts6AtkIhwPixiKTzgSKNblyhlk0Sohlgar9UHUBzai/sgnNNWWd291xqt" crossorigin="anonymous"></script>
+<script src="/studio-charts.js"></script>
 </head>
 <body>
 <div class="sparkle-field" id="sparkleField"></div>
@@ -243,8 +245,8 @@
     </div>
 
     <div class="dp-view-switch" role="group" aria-label="Calendar view">
-      <button class="btn ghost" type="button" data-goal-view="month" aria-pressed="true">Month view</button>
-      <button class="btn ghost" type="button" data-goal-view="day" aria-pressed="false">Day view · time blocks</button>
+      <button class="btn ghost" type="button" data-goal-view="month" aria-pressed="true">Goals calendar</button>
+      <button class="btn ghost" type="button" data-goal-view="day" aria-pressed="false">Time blocks</button>
     </div>
     <div id="dayPlan" hidden></div>
     <div id="goalMonthView">

@@ -75,6 +75,33 @@ test('overlapping block groups receive separate columns, while adjacent blocks r
   assert.deepEqual(layout.map(b => [b.column, b.columns]), [[0, 2], [1, 2], [0, 1]]);
 });
 
+test('day overview separates the scheduled current block from the next one', () => {
+  const blocks = [block(), block({ id: 'next', startMinute: 1200 })];
+  const before = structuredClone(blocks);
+  const result = L.dayOverview(blocks, day, 'Asia/Kolkata', at('19:15'));
+  assert.equal(result.period, 'today'); assert.equal(result.current.id, 'b1'); assert.equal(result.next.id, 'next');
+  assert.equal(result.earlier, 0); assert.deepEqual(blocks, before);
+});
+test('day overview never labels completed, removed or elapsed blocks as current or next', () => {
+  const blocks = [block(), block({ id: 'done', startMinute: 1200, completed: true }), block({ id: 'missing', startMinute: 1210, unavailable: true })];
+  const result = L.dayOverview(blocks, day, 'Asia/Kolkata', at('19:40'));
+  assert.equal(result.current, null); assert.equal(result.next, null); assert.equal(result.earlier, 1);
+});
+test('day overview respects date navigation and the saved zone across midnight', () => {
+  const past = L.dayOverview([block()], day, 'Asia/Kolkata', Date.parse('2026-12-21T20:00:00Z'));
+  assert.equal(past.period, 'past'); assert.equal(past.current, null); assert.equal(past.next, null);
+  const future = L.dayOverview([block()], day, 'Asia/Kolkata', at('20:00', '2026-12-20'));
+  assert.equal(future.period, 'future'); assert.equal(future.current, null); assert.equal(future.next.id, 'b1');
+  assert.equal(L.dayOverview([block({ date: '2026-12-22' })], day, 'Asia/Kolkata', at('18:00')).next, null);
+});
+test('day overview acknowledges overlaps without inventing an active Focus session', () => {
+  const result = L.dayOverview([block(), block({ id: 'overlap', startMinute: 1145 })], day, 'Asia/Kolkata', at('19:15'));
+  assert.equal(result.current.id, 'b1'); assert.equal(result.overlapping, 1); assert.equal(result.next, null);
+});
+test('empty days have no current or upcoming block', () => {
+  assert.deepEqual(L.dayOverview([], day, 'Asia/Kolkata', at('19:15')), { period: 'today', current: null, next: null, overlapping: 0, earlier: 0 });
+});
+
 function routes(db) {
   const handlers = new Map(), auth = () => {};
   const app = Object.fromEntries(['get', 'put'].map(method => [method, (url, guard, ...rest) => { assert.equal(guard, auth); handlers.set(`${method} ${url}`, rest.at(-1)); }]));
@@ -132,6 +159,44 @@ test('the new UI renders text literally and stays isolated in the public demo', 
 test('Start Focus reuses the existing start flow and does not reassign the const draft', () => {
   const source = fs.readFileSync('app.js', 'utf8');
   const start = source.slice(source.indexOf('const dayPlanUI'), source.indexOf('function configureDemoUi'));
-  assert.match(start, /Object.assign\(focusDraft/); assert.match(start, /requestSubmit\(\)/);
+  assert.match(start, /Object.assign\(focusDraft/); assert.match(start, /return startFocusSession\(/);
   assert.doesNotMatch(start, /apiPost|focusDraft =/);
+});
+
+const checklist = (done = false) => ['OS notes', 'Résumé bullet', '<script>CP problem</script>'].map((title, i) => ({ id: `item-${i}`, title, completed: done }));
+test('shared blocks round-trip stable checklist IDs and their one Focus session link', () => {
+  const p = plan({ blocks: [block({ checklist: checklist(), focusSessionId: 'one-session' })] });
+  assert.deepEqual(L.validate(p), { ok: true, value: p });
+  p.blocks[0].checklist[0].title = '  Revised OS notes  ';
+  const updated = L.validate(p).value.blocks[0];
+  assert.equal(updated.checklist[0].id, 'item-0');
+  assert.equal(updated.checklist[0].title, 'Revised OS notes');
+  assert.equal(updated.focusSessionId, 'one-session');
+});
+test('shared checklists reject a fourth task, duplicate IDs and malformed content', () => {
+  const item = checklist()[0];
+  for (const value of [null, {}, [item, item], [...checklist(), { ...item, id: 'fourth' }], [{ ...item, title: '' }],
+    [{ ...item, title: 'x'.repeat(161) }], [{ ...item, title: 'line\nbreak' }], [{ ...item, completed: 1 }], [{ ...item, timer: 50 }]]) {
+    assert.equal(L.validate(plan({ blocks: [block({ checklist: value })] })).ok, false);
+  }
+  for (const id of ['', {}, 'x'.repeat(101)]) assert.equal(L.validate(plan({ blocks: [block({ focusSessionId: id })] })).ok, false);
+  assert.equal(L.validate(plan({ blocks: [block({ checklist: [], focusSessionId: null })] })).ok, true);
+});
+test('all checklist tasks complete a block; unchecking reopens it without touching a task log', () => {
+  const b = block({ checklist: checklist(true) });
+  const state = { active: [{ id: 'other', points: 10 }], log: [], focusSessions: [{ id: 'f', elapsedSeconds: 120 }] };
+  const before = structuredClone(state);
+  assert.equal(L.resolve(b, state).completed, true);
+  assert.equal(L.reminderSnapshot(plan({ blocks: [b] }), state, at('18:00')).events.length, 0);
+  b.checklist[1].completed = false;
+  assert.equal(L.resolve(b, state).completed, false);
+  const event = L.reminderSnapshot(plan({ blocks: [b] }), state, at('18:00')).events[0];
+  assert.match(event.body, /3 tasks, one shared block/);
+  assert.doesNotMatch(event.body, /Résumé|script/);
+  assert.deepEqual(state, before);
+});
+test('legacy plans remain shape-compatible and an empty checklist does not complete a block', () => {
+  const p = plan();
+  assert.deepEqual(L.validate(p).value, p);
+  assert.equal(L.resolve(block({ checklist: [] }), {}).completed, false);
 });

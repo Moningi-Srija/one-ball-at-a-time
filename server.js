@@ -509,6 +509,8 @@ const sendIndex = (req, res) => {
 app.get(['/', '/index.html', '/demo'], sendIndex);
 app.get('/demo/', (req, res) => res.redirect(308, '/demo'));
 app.get('/style.css', (req, res) => res.sendFile(path.join(__dirname, 'style.css')));
+app.get('/studio-theme.css', (req, res) => res.sendFile(path.join(__dirname, 'studio-theme.css')));
+app.get('/studio-charts.js', (req, res) => res.sendFile(path.join(__dirname, 'studio-charts.js')));
 app.get('/app.js', (req, res) => res.sendFile(path.join(__dirname, 'app.js')));
 app.get('/winter-arc-logic.js', (req, res) => res.sendFile(path.join(__dirname, 'winter-arc-logic.js')));
 app.get('/goal-calendar-logic.js', (req, res) => res.sendFile(path.join(__dirname, 'goal-calendar-logic.js')));

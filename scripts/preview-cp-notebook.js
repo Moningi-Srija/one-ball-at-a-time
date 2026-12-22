@@ -6,6 +6,8 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const routes = new Map([
   ['/demo', 'index.html'],
+  ['/studio-theme.css', 'studio-theme.css'],
+  ['/studio-charts.js', 'studio-charts.js'],
   ['/cp-notes.json', 'data/cp-notes.public.json'],
   ['/day-plan-logic.js', 'day-plan-logic.js'],
   ['/day-plan.js', 'day-plan.js'],

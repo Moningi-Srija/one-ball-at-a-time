@@ -1,7 +1,9 @@
-const CACHE_NAME = 'one-ball-shell-v30';
+const CACHE_NAME = 'one-ball-shell-v31';
 const SHELL_FILES = [
   '/offline.html',
   '/style.css',
+  '/studio-theme.css',
+  '/studio-charts.js',
   '/winter-arc-logic.js',
   '/board-slots.js',
   '/goal-calendar-logic.js',
