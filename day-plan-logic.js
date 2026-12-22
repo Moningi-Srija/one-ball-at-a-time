@@ -9,8 +9,11 @@
   const integer = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
   const validZone = zone => { try { return typeof zone === 'string' && zone.length <= 100 && !!new Intl.DateTimeFormat('en', { timeZone: zone }); } catch { return false; } };
   const validDate = date => typeof date === 'string' && date >= '2000-01-01' && date <= '2100-12-31' && !!Calendar.parseDateKey(date);
+  const nudgeDefaults = () => ({ cpReading: false, cpMinute: 1200, pendingTasks: false, tasksMinute: 1080,
+    waitingTasks: false, minTaskAgeDays: 3, waitingMinute: 600, spending: false, dailyLimitPaise: 40000 });
   const defaults = (timeZone = 'UTC') => ({ revision: 0, timeZone, blocks: [], reminders: {
     upcoming: true, leadMinutes: 5, summary: false, summaryMinute: 1080, quietStart: 1320, quietEnd: 480,
+    nudges: nudgeDefaults(),
   } });
   const invalid = error => ({ ok: false, error });
   const exactKeys = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => keys.includes(key));
@@ -65,10 +68,19 @@
       blocks.push(normalized);
     }
     const r = payload.reminders;
-    if (!exactKeys(r, ['upcoming', 'leadMinutes', 'summary', 'summaryMinute', 'quietStart', 'quietEnd'])
+    if (!exactKeys(r, ['upcoming', 'leadMinutes', 'summary', 'summaryMinute', 'quietStart', 'quietEnd', 'nudges'])
       || typeof r.upcoming !== 'boolean' || typeof r.summary !== 'boolean' || ![0, 5, 10, 15].includes(r.leadMinutes)
       || ![r.summaryMinute, r.quietStart, r.quietEnd].every(n => integer(n, 0, 1439))) return invalid('Check your reminder settings.');
-    return { ok: true, value: { revision: payload.revision, timeZone: payload.timeZone, blocks, reminders: { ...r } } };
+    const rawNudges = r.nudges === undefined ? nudgeDefaults() : r.nudges;
+    if (!exactKeys(rawNudges, Object.keys(nudgeDefaults()))) return invalid('Check your daily nudge choices.');
+    const nudges = { waitingTasks: false, minTaskAgeDays: 3, waitingMinute: 600, spending: false, dailyLimitPaise: nudgeDefaults().dailyLimitPaise, ...rawNudges };
+    if (typeof nudges.cpReading !== 'boolean' || typeof nudges.pendingTasks !== 'boolean'
+      || ![nudges.cpMinute, nudges.tasksMinute].every(n => integer(n, 0, 1439))
+      || typeof nudges.waitingTasks !== 'boolean' || !integer(nudges.minTaskAgeDays, 1, 365) || !integer(nudges.waitingMinute, 0, 1439)
+      || typeof nudges.spending !== 'boolean'
+      || !(nudges.dailyLimitPaise === null ? !nudges.spending : integer(nudges.dailyLimitPaise, 1, 999999999999)))
+      return invalid('Check your daily nudge choices.');
+    return { ok: true, value: { revision: payload.revision, timeZone: payload.timeZone, blocks, reminders: { ...r, nudges: { ...nudges } } } };
   }
 
   function resolve(block, state) {
@@ -155,5 +167,5 @@
       overlapping: Math.max(0, current.length - 1),
       earlier: period === 'today' ? pending.filter(item => item.start + item.block.durationMinutes * 60000 <= now).length : 0 };
   }
-  return { MAX_BLOCKS, defaults, validate, epoch, resolve, quiet, minuteInZone, time, reminderSnapshot, layout, dayOverview, validDate };
+  return { MAX_BLOCKS, defaults, nudgeDefaults, validate, epoch, resolve, quiet, minuteInZone, time, reminderSnapshot, layout, dayOverview, validDate };
 });

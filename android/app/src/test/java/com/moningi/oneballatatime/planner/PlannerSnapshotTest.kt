@@ -19,7 +19,7 @@ class PlannerSnapshotTest {
         assertEquals("One CP problem 💗", result.events.single().title)
     }
     @Test fun rejectsInvalidAndStaleSnapshots() {
-        for (s in listOf(snapshot().put("version", 2), snapshot().put("generatedAt", now - 600_000),
+        for (s in listOf(snapshot().put("version", 3), snapshot().put("generatedAt", now - 600_000),
             snapshot().put("timeZone", "invalid"), snapshot().put("quietStart", 1440),
             snapshot(event().put("title", "x".repeat(161))), snapshot(event().put("kind", "arbitrary")),
             snapshot(event().put("blockId", JSONObject.NULL)), snapshot(event().put("expiresAt", now)),
@@ -44,5 +44,36 @@ class PlannerSnapshotTest {
         assertTrue(s.isQuiet(java.time.Instant.parse("2026-12-21T17:30:00Z").toEpochMilli()))
         assertFalse(s.isQuiet(java.time.Instant.parse("2026-12-21T12:30:00Z").toEpochMilli()))
         assertFalse(s.copy(quietStart = 0, quietEnd = 0).isQuiet(now))
+    }
+    @Test fun dailyNudgesNeedV2AndOpenOnlyTheirFixedDestinations() {
+        for ((kind, target) in listOf("cp-reading" to "cp-notebook", "pending-tasks" to "board", "spending-limit" to "expenses-day")) {
+            val e = event().put("kind", kind).put("blockId", JSONObject.NULL)
+            if (kind == "spending-limit") e.put("dueAt", now)
+            assertNull(PlannerSnapshot.parse(snapshot(e).toString(), now))
+            val parsed = PlannerSnapshot.parse(snapshot(e).put("version", 2).toString(), now)!!.events.single()
+            assertEquals(target, parsed.targetTab)
+            assertNull(PlannerDelivery.nextAt(parsed, true, now + 600_000, now))
+            assertNull(PlannerSnapshot.parse(snapshot(e.put("blockId", "not-a-block")).put("version", 2).toString(), now))
+        }
+    }
+    @Test fun spendingThresholdIsImmediateDespiteSmallServerClockSkew() {
+        val e = event().put("kind", "spending-limit").put("blockId", JSONObject.NULL).put("dueAt", now + 60_000)
+        val raw = snapshot(e).put("version", 2).put("generatedAt", now + 60_000)
+        val parsed = PlannerSnapshot.parse(raw.toString(), now)!!.events.single()
+        assertEquals(now, PlannerDelivery.nextAt(parsed, false, null, now))
+        assertNull(PlannerDelivery.nextAt(parsed, true, null, now))
+        assertNull(PlannerSnapshot.parse(raw.put("generatedAt", now).toString(), now))
+    }
+    @Test fun waitingTaskRequiresABoundedIdAndDoesNotAllowSnooze() {
+        val e = event().put("kind", "waiting-task").put("blockId", JSONObject.NULL).put("taskId", "os-notes")
+        assertNull(PlannerSnapshot.parse(snapshot(e).toString(), now))
+        val raw = snapshot(e).put("version", 2)
+        val parsed = PlannerSnapshot.parse(raw.toString(), now)!!.events.single()
+        assertEquals("board", parsed.targetTab); assertEquals("os-notes", parsed.taskId); assertEquals("Take it up", parsed.actionLabel)
+        assertNull(PlannerDelivery.nextAt(parsed, true, now + 600_000, now))
+        for (id in listOf(JSONObject.NULL, "", "x".repeat(101), "bad\nvalue")) {
+            assertNull(PlannerSnapshot.parse(snapshot(e.put("taskId", id)).put("version", 2).toString(), now))
+        }
+        assertNull(PlannerSnapshot.parse(snapshot(event().put("taskId", "not-a-waiting-task")).put("version", 2).toString(), now))
     }
 }

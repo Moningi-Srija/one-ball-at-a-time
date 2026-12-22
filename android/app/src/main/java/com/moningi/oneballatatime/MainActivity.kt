@@ -180,7 +180,7 @@ class MainActivity : ComponentActivity() {
             when (action) {
                 "enable" -> AlertDialog.Builder(this)
                     .setTitle("Enable phone reminders?")
-                    .setMessage("Your phone will check your saved plan in the background using your existing sign-in. Upcoming blocks can notify you while the app is closed. Android may delay sync; open the app after last-minute laptop edits. Offline alerts are skipped. You can turn this off anytime.")
+                    .setMessage("Your phone will check your saved plan and selected daily nudges using your existing sign-in. Enabled reminders can notify you while the app is closed. Android may delay sync; open the app after last-minute laptop edits. Offline alerts are skipped. You can turn this off anytime.")
                     .setNegativeButton("Not now", null)
                     .setPositiveButton("Enable") { _, _ ->
                         CookieManager.getInstance().flush()
@@ -209,7 +209,7 @@ class MainActivity : ComponentActivity() {
 
     private fun urlForIntent(intent: Intent): String {
         val requestedTab = intent.getStringExtra(EXTRA_TAB)
-            ?.takeIf { it in setOf("board", "countdowns", "focus", "progress", "notes", "goal-calendar", "focus-today",
+            ?.takeIf { it in setOf("board", "countdowns", "focus", "progress", "notes", "cp-notebook", "goal-calendar", "focus-today",
                 "expenses-day", "expenses-week", "expenses-month", "expenses-all") }
         val countdownId = intent.getStringExtra(EXTRA_COUNTDOWN_ID)
             ?.take(80)
@@ -232,6 +232,7 @@ class MainActivity : ComponentActivity() {
             val itemId = intent.getStringExtra(EXTRA_ITEM_ID)?.take(100)
             if (requestedTab == "progress" && itemId != null && Regex("^[0-9a-fA-F-]{36}$").matches(itemId)) appendQueryParameter("tracker", itemId)
             if (requestedTab == "notes" && itemId != null) appendQueryParameter("note", itemId)
+            if (requestedTab == "board" && itemId != null) appendQueryParameter("task", itemId)
         }.build().toString()
     }
 

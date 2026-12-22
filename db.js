@@ -5,6 +5,7 @@ const { initDailyGrowthSchema } = require('./daily-growth-store');
 const { initCPProgressSchema } = require('./cp-progress-store');
 const { defaultWinterArcSettings } = require('./winter-arc-logic');
 const { defaultSettings: defaultSlotSettings } = require('./board-slots');
+const { normalizeDate: normalizeExpenseDate } = require('./expense-validation');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -366,6 +367,16 @@ async function listExpenses({ from, to, category } = {}) {
   return rows.map(mapExpense);
 }
 
+// Only the daily aggregate is needed by reminders, not expense notes or rows.
+// Keep PostgreSQL's numeric sum as a string so a large total cannot lose paise.
+async function expenseTotalPaiseOn(date) {
+  if (!normalizeExpenseDate(date).ok) throw new Error('Invalid spending day');
+  const { rows } = await pool.query(
+    `SELECT COALESCE(SUM(amount_paise), 0)::text AS total
+     FROM expenses WHERE spent_on = $1::date`, [date]);
+  return rows[0].total;
+}
+
 async function createExpense({ amountPaise, date, category, note }) {
   const { rows } = await pool.query(
     `INSERT INTO expenses (amount_paise, spent_on, category, note)
@@ -670,6 +681,7 @@ module.exports = {
   compareAndSetReminders,
   compareAndSetSlotSettings,
   listExpenses,
+  expenseTotalPaiseOn,
   createExpense,
   updateExpense,
   deleteExpense,

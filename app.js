@@ -1225,6 +1225,17 @@ function applyDeepLinkFromQuery() {
   }
   tabButton.click();
 
+  if (requestedTab === 'board' && params.has('task')) {
+    const id = params.get('task');
+    requestAnimationFrame(() => {
+      const card = [...document.querySelectorAll('.task-card')].find(card => card.dataset.taskId === id);
+      if (!card) { showToast('That task is no longer on your Top 5. Pick your next small step.'); return; }
+      card.tabIndex = -1;
+      card.scrollIntoView({ block: 'center' });
+      card.focus({ preventScroll: true });
+    });
+    return;
+  }
   if (requestedTab === 'progress') { progressUI.openTracker(params.get('tracker')); return; }
   if (requestedTab === 'goal-calendar' && params.get('view') === 'day') {
     dayPlanUI.showDay(params.get('date'), params.get('block')); return;
@@ -2738,6 +2749,7 @@ function renderTaskCard(task, now, protectedSlot = null) {
     const cat = catById(task.category);
     const card = document.createElement('div');
     card.className = `task-card${isBodySlot ? ' body-task-card' : ''}${isCareerSlot ? ' career-task-card' : ''}`;
+    card.dataset.taskId = task.id;
 
     if (isBodySlot) {
       const slotLabel = document.createElement('div');
@@ -6622,6 +6634,7 @@ async function saveExpenseDraft(event) {
       : document.getElementById('addExpense');
     focusTarget?.focus({ preventScroll: true });
     showToast(wasEditing ? 'Expense updated.' : 'Expense logged.');
+    dayPlanUI.syncReminders();
   } catch (error) {
     if (widgetEpoch !== androidWidgetEpoch) return;
     saveExpenseButton.disabled = false;
@@ -6670,6 +6683,7 @@ async function deleteExpense(id, button = null) {
       heading.focus({ preventScroll: true });
     }
     showToast('Expense deleted. Your totals and charts are updated.');
+    dayPlanUI.syncReminders();
   } catch (error) {
     if (widgetEpoch !== androidWidgetEpoch) return;
     if (error.status === 401) {
@@ -7063,6 +7077,12 @@ const dayPlanUI = window.DayPlanUI.mount({
     return startFocusSession({ preventDefault() {} });
   },
 });
+for (const id of ['cpPhoneReminders', 'expensePhoneReminders']) {
+  document.getElementById(id)?.addEventListener('click', () => {
+    document.querySelector('[data-tab="goal-calendar"]').click();
+    dayPlanUI.showReminders();
+  });
+}
 
 function configureDemoUi() {
   if (!DEMO_MODE) return;

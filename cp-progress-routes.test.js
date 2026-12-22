@@ -66,7 +66,8 @@ test('browser assets load in dependency order; server store and routes are not p
     for (const file of ['cp-sync-logic.js', 'cp-progress-sync.js']) assert.ok(source.includes(`'${file}'`) || source.includes(`'/${file}'`));
     assert.doesNotMatch(source, /['"]\/cp-progress-(?:routes|store)\.js['"]/);
   }
-  assert.match(read('server.js'), /registerCPProgressRoutes\(app, requireAuth, createCPProgressStore\(db.pool\)\)/);
+  assert.match(read('server.js'), /const cpProgressStore = createCPProgressStore\(db.pool\)/);
+  assert.match(read('server.js'), /registerCPProgressRoutes\(app, requireAuth, cpProgressStore\)/);
 });
 test('CP database schema joins the existing schema-lock transaction', async t => {
   const db = require('./db'); const calls = [];

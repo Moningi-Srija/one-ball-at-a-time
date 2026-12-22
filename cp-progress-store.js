@@ -1,4 +1,5 @@
 const Logic = require('./cp-sync-logic');
+const Learning = require('./cp-learning');
 
 class CPProgressError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
@@ -62,6 +63,13 @@ function createCPProgressStore(pool) {
   }
   return {
     get: () => transaction(read),
+    async readingDates(from, to) {
+      if (!Learning.validDay(from) || !Learning.validDay(to) || from > to)
+        throw new CPProgressError(400, 'invalid_cp_dates', 'Choose a valid reading date range.');
+      const result = await pool.query(`SELECT DISTINCT day_key AS date FROM cp_progress_marks
+        WHERE kind = 'read' AND enabled = TRUE AND day_key >= $1 AND day_key <= $2 ORDER BY day_key`, [from, to]);
+      return result.rows.map(row => row.date);
+    },
     async set(payload) {
       const value = checked(Logic.mutation, payload);
       return transaction(async (client, revision) => {

@@ -114,6 +114,20 @@ test('listExpenses uses parameterized filters and preserves bigint ids', async t
   assert.equal(result[0].date, '2026-09-29');
 });
 
+test('daily reminder spending is an exact aggregate of that date without fetching private notes', async t => {
+  let calls = 0;
+  stubQuery(t, async (sql, values) => {
+    calls++;
+    assert.match(sql, /COALESCE\(SUM\(amount_paise\), 0\)::text/);
+    assert.match(sql, /spent_on = \$1::date/);
+    assert.doesNotMatch(sql, /note|category|created_at/);
+    assert.deepEqual(values, ['2026-12-22']);
+    return { rows: [{ total: '9007199254740993' }] };
+  });
+  assert.equal(await db.expenseTotalPaiseOn('2026-12-22'), '9007199254740993');
+  await assert.rejects(db.expenseTotalPaiseOn('2026-02-30')); assert.equal(calls, 1);
+});
+
 test('createExpense sends integer paise and returns a JSON-number rupee amount', async t => {
   stubQuery(t, async (sql, values) => {
     assert.match(sql, /INSERT INTO expenses \(amount_paise/);

@@ -501,8 +501,9 @@ app.delete('/api/focus-sessions/:id', requireAuth, async (req, res) => {
 registerProgressRoutes(app, requireAuth, createProgressStore(db.pool));
 registerLaptopRoutes(app, requireAuth, createLaptopStore(db.pool));
 registerDailyGrowthRoutes(app, requireAuth, createDailyGrowthStore(db.pool));
-registerCPProgressRoutes(app, requireAuth, createCPProgressStore(db.pool));
-registerDayPlanRoutes(app, requireAuth, db);
+const cpProgressStore = createCPProgressStore(db.pool);
+registerCPProgressRoutes(app, requireAuth, cpProgressStore);
+registerDayPlanRoutes(app, requireAuth, db, cpProgressStore);
 
 const sendIndex = (req, res) => {
   res.set('Cache-Control', 'no-cache');

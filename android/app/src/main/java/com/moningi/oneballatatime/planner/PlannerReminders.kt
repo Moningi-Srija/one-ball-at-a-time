@@ -45,8 +45,8 @@ object PlannerReminders {
 
     fun enable(c: Context) {
         synchronized(lock) { epoch++; prefs(c).edit { putBoolean("enabled", true) } }
-        c.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Day plan reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Upcoming time blocks and your optional daily check-in"
+        c.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Gentle reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Time blocks, CP reading, spending limits and optional daily check-ins"
             lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         })
         val job = JobInfo.Builder(JOB, ComponentName(c, PlannerSyncJob::class.java))
@@ -95,7 +95,7 @@ object PlannerReminders {
                 if (!enabled(c) || !allowed(c)) return@execute
                 val cookie = CookieManager.getInstance().getCookie(MainActivity.APP_URL)
                 if (cookie.isNullOrBlank()) { synchronized(lock) { if (epoch == ticket) disable(c) }; return@execute }
-                val connection = URL("${MainActivity.APP_ORIGIN}/api/day-plan/reminders").openConnection() as HttpsURLConnection
+                val connection = URL("${MainActivity.APP_ORIGIN}/api/day-plan/reminders?v=2").openConnection() as HttpsURLConnection
                 try {
                     connection.instanceFollowRedirects = false
                     connection.connectTimeout = 3_000; connection.readTimeout = 3_000
@@ -156,7 +156,8 @@ object PlannerReminders {
     @android.annotation.SuppressLint("MissingPermission")
     private fun notify(c: Context, event: PlannerEvent) {
         if (!allowed(c)) return
-        val open = Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, "goal-calendar")
+        val open = Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, event.targetTab)
+            .putExtra(MainActivity.EXTRA_ITEM_ID, event.taskId)
             .setData(Uri.Builder().scheme("oneball-plan").authority("open").appendPath(event.id).build())
             .putExtra(MainActivity.EXTRA_PLAN_BLOCK, event.blockId ?: "")
             .putExtra(MainActivity.EXTRA_PLAN_DAY_VIEW, true)
@@ -165,8 +166,8 @@ object PlannerReminders {
             .setContentTitle(event.title).setContentText(event.body).setStyle(NotificationCompat.BigTextStyle().bigText(event.body))
             .setContentIntent(tap).setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_planner_notification)
-                .setContentTitle("Your day plan").setContentText("Open your planner for a reminder.").build())
-            .addAction(0, "Open block", tap)
+                .setContentTitle("A gentle reminder").setContentText("Open One Ball to check in.").build())
+            .addAction(0, event.actionLabel, tap)
         if (event.kind == "block") {
             val snooze = Intent(c, PlannerReceiver::class.java).setAction(ACTION_SNOOZE).putExtra("event", event.id)
                 .setData(Uri.Builder().scheme("oneball-plan").authority("snooze").appendPath(event.id).build())

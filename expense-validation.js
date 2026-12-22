@@ -167,6 +167,7 @@ function validateExpenseFilters(query) {
 }
 
 module.exports = {
+  normalizeDate,
   EXPENSE_CATEGORIES,
   MAX_AMOUNT,
   MAX_NOTE_LENGTH,

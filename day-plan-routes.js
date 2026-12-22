@@ -1,7 +1,9 @@
 const Logic = require('./day-plan-logic');
 const express = require('express');
+const Calendar = require('./goal-calendar-logic');
+const { addDailyNudges } = require('./daily-nudges');
 
-function registerDayPlanRoutes(app, requireAuth, db) {
+function registerDayPlanRoutes(app, requireAuth, db, cpProgress) {
   const handle = fn => async (req, res) => {
     try { await fn(req, res); } catch (error) {
       console.error('Day plan request failed:', error);
@@ -26,7 +28,18 @@ function registerDayPlanRoutes(app, requireAuth, db) {
     const state = await db.getState();
     const checked = planFrom(state);
     if (checked && !checked.ok) throw new Error('Invalid stored day plan');
-    res.json(Logic.reminderSnapshot(checked?.value || Logic.defaults(), state));
+    const plan = checked?.value || Logic.defaults(), now = Date.now();
+    const snapshot = Logic.reminderSnapshot(plan, state, now);
+    // Older APKs only understand block/summary events. They must keep working
+    // even after the owner enables additional nudges on a newer phone.
+    if (req.query?.v !== '2') return res.json(snapshot);
+    const today = Calendar.dateKeyInTimeZone(new Date(now), plan.timeZone);
+    const [readingDates, spentPaise] = await Promise.all([
+      plan.reminders.nudges.cpReading
+        ? cpProgress.readingDates(Calendar.addDays(today, -1), Calendar.addDays(today, 1)) : [],
+      plan.reminders.nudges.spending ? db.expenseTotalPaiseOn(today) : null,
+    ]);
+    res.json(addDailyNudges(snapshot, plan, state, { readingDates, spentPaise }, now));
   }));
 }
 module.exports = { registerDayPlanRoutes };

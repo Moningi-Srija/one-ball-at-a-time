@@ -7,7 +7,7 @@
     const month = doc.getElementById('goalMonthView');
     const win = doc.defaultView;
     let plan = null, date = '', view = 'month', busy = false, generation = 0, error = '', opened = false, dialog = null;
-    let remindersDirty = false, reminderDetailsOpen = false, pendingDayLink = null;
+    let remindersDirty = false, reminderDetailsOpen = false, pendingDayLink = null, revealReminders = false;
     let agendaOpen = false, timelineDate = '', dragging = false;
     let scheduleView = win.matchMedia('(max-width: 640px)').matches ? 'day' : 'week';
     const scrollPositions = new Map();
@@ -471,6 +471,24 @@
       [0, 5, 10, 15].forEach(n => lead.append(new Option(n ? `${n} minutes before` : 'At the start', String(n)))); lead.value = String(plan.reminders.leadMinutes); leadLabel.append(lead); form.append(leadLabel);
       const summary = check('One daily check-in for unfinished blocks (optional)', plan.reminders.summary);
       const at = field(form, 'Daily check-in time', 'time', L.time(plan.reminders.summaryMinute), { required: true });
+      form.append(el('h3', '', 'Little nudges, not more pressure'));
+      form.append(el('p', 'dp-help', 'Each daily nudge is optional and sends at most once a day on this phone. Read an idea or finish your tasks and that nudge is skipped.'));
+      const n = plan.reminders.nudges;
+      const cpReading = check('One CP idea a day · keep my bookshelf growing', n.cpReading);
+      const cpAt = field(form, 'CP reading reminder time', 'time', L.time(n.cpMinute), { required: true });
+      const pendingTasks = check('A daily check-in for unfinished Top 5 tasks', n.pendingTasks);
+      const tasksAt = field(form, 'Top 5 reminder time', 'time', L.time(n.tasksMinute), { required: true });
+      const waitingTasks = check('Nudge me about a task that’s been waiting', n.waitingTasks);
+      const waitingRow = el('div', 'dp-form-row'); form.append(waitingRow);
+      const ageDays = field(waitingRow, 'Remind after (days)', 'number', String(n.minTaskAgeDays), { min: 1, max: 365, step: 1, required: true });
+      const waitingAt = field(waitingRow, 'Older-task reminder time', 'time', L.time(n.waitingMinute), { required: true });
+      form.append(el('p', 'dp-help', 'One older task a day, oldest first. Age starts when you added it, even if you edited or started it later. “Take it up” opens that card; it does not start a timer.'));
+      const spending = check('A heads-up when today’s logged spending reaches my limit', n.spending);
+      const limit = field(form, 'Daily spending limit (₹)', 'number', String((n.dailyLimitPaise ?? L.nudgeDefaults().dailyLimitPaise) / 100),
+        { min: '0.01', max: '9999999999.99', step: '0.01', placeholder: 'Choose your own limit', inputmode: 'decimal' });
+      limit.required = spending.checked;
+      spending.addEventListener('change', () => { limit.required = spending.checked; });
+      form.append(el('p', 'dp-help', 'All expense categories count, using the date you logged—not bank transactions. One spending alert per day on this phone, checked on sync. Android can delay it.'));
       const row = el('div', 'dp-form-row'); form.append(row);
       const quietStart = field(row, 'Quiet hours from', 'time', L.time(plan.reminders.quietStart), { required: true });
       const quietEnd = field(row, 'Until', 'time', L.time(plan.reminders.quietEnd), { required: true });
@@ -478,14 +496,20 @@
       const submit = el('button', 'btn primary', 'Save reminder choices'); submit.type = 'submit'; submit.disabled = busy; form.append(submit);
       form.addEventListener('submit', async e => {
         e.preventDefault(); const minute = input => { const [h, m] = input.value.split(':').map(Number); return h * 60 + m; };
-        if (await save({ ...plan, reminders: { upcoming: upcoming.checked, leadMinutes: Number(lead.value), summary: summary.checked, summaryMinute: minute(at), quietStart: minute(quietStart), quietEnd: minute(quietEnd) } })) toast('Reminder choices saved.');
+        const rawLimit = limit.value.trim();
+        if (rawLimit && !/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(rawLimit)) { toast('Use a positive ₹ limit with at most two decimal places.'); return; }
+        if (await save({ ...plan, reminders: { upcoming: upcoming.checked, leadMinutes: Number(lead.value), summary: summary.checked, summaryMinute: minute(at), quietStart: minute(quietStart), quietEnd: minute(quietEnd),
+          nudges: { ...n, cpReading: cpReading.checked, cpMinute: minute(cpAt), pendingTasks: pendingTasks.checked, tasksMinute: minute(tasksAt),
+            waitingTasks: waitingTasks.checked, minTaskAgeDays: Number(ageDays.value), waitingMinute: minute(waitingAt),
+            spending: spending.checked, dailyLimitPaise: rawLimit ? Math.round(Number(rawLimit) * 100) : null } } })) toast('Reminder choices saved.');
       });
       details.append(form);
       if (!demo && typeof win.oneBallPlanner?.postMessage === 'function') {
         const controls = el('div', 'dp-actions'); controls.append(button('Enable on this phone', () => native('enable')), button('Turn off on this phone', () => native('disable')), button('Reminder status', () => native('status')), button('Allow precise timing', () => native('exact'))); details.append(controls);
       }
-      details.append(el('p', 'dp-help', demo ? 'Preview only—this demo does not send phone notifications.' : 'Phone reminders need the updated Android app and your permission. Laptop edits sync in the background; Android can delay sync. Open the phone app after last-minute changes. Before sending, reminders check the server; offline reminders are skipped rather than using an old plan.'));
+      details.append(el('p', 'dp-help', demo ? 'Preview only—this demo does not send phone notifications.' : 'CP, Top 5 and spending nudges need Android app v1.10 or newer. Choose your nudges, save, then Enable on this phone and allow notifications. Laptop edits sync in the background; Android can delay delivery. Open the phone app after last-minute changes. Reminders recheck saved progress before sending; offline alerts are skipped.'));
       host.append(details);
+      if (revealReminders) { revealReminders = false; win.requestAnimationFrame(() => details.scrollIntoView({ block: 'start', behavior: 'smooth' })); }
     }
     const needsRefresh = () => (opened && view === 'day') || !!doc.querySelector('#tab-focus.active [data-planner-session]');
     win.addEventListener('oneball:foreground', () => { native('sync'); if (needsRefresh()) void load(); });
@@ -498,6 +522,8 @@
         if (plan) { date = plan.blocks.find(b => b.id === blockId)?.date || (L.validDate(day) ? day : today()); pendingDayLink = null; }
         setView('day');
       },
+      showReminders: () => { reminderDetailsOpen = true; revealReminders = true; setView('day'); },
+      syncReminders: () => native('sync'),
       close: () => { generation++; busy = false; plan = null; opened = false; remindersDirty = false; pendingDayLink = null; dialog?.close(); host.replaceChildren(); native('clear'); },
       resetDemo: () => { if (demo) win.localStorage.removeItem(DEMO_KEY); },
     };

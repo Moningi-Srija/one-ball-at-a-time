@@ -55,7 +55,7 @@ test('Focus total counts only finished sessions for the logged date and reuses c
   assert.equal(Logic.focus([], day, cap, item => item.date, now).count, 0);
 });
 
-test('widget deep links open the chosen tracker, full note, today’s calendar and today’s Focus totals', () => {
+test('deep links open the chosen tracker, note, waiting task, calendar and Focus totals', () => {
   function open(search) {
     const actions = [];
     const context = vm.createContext({
@@ -64,11 +64,12 @@ test('widget deep links open the chosen tracker, full note, today’s calendar a
       expenseView: { period: 'day', offset: -2, category: 'food' },
       document: {
         querySelector: selector => ({ click: () => actions.push({ selector, focus: { ...context.focusView }, expense: { ...context.expenseView } }) }),
-        querySelectorAll: () => ['first', 'chosen'].map(id => ({ dataset: { reminderId: id }, scrollIntoView: () => actions.push(id) })),
+        querySelectorAll: () => ['first', 'chosen'].map(id => ({ dataset: { reminderId: id, taskId: id }, scrollIntoView: () => actions.push(id), focus: () => actions.push(`focus:${id}`) })),
       },
       progressUI: { openTracker: id => actions.push(id) },
       requestAnimationFrame: callback => callback(), goalTodayKey: () => day,
       renderGoalCalendar: () => actions.push(context.selectedGoalDate),
+      showToast: message => actions.push(message),
     });
     vm.runInContext(source('applyDeepLinkFromQuery'), context);
     context.applyDeepLinkFromQuery();
@@ -76,6 +77,9 @@ test('widget deep links open the chosen tracker, full note, today’s calendar a
   }
   assert.equal(open(`?tab=progress&tracker=${tracker().id}`)[1], tracker().id);
   assert.equal(open('?tab=notes&note=chosen')[1], 'chosen');
+  assert.deepEqual(open('?tab=board&task=chosen').slice(1), ['chosen', 'focus:chosen']);
+  assert.match(open('?tab=board&task=removed')[1], /no longer on your Top 5/);
+  assert.match(app, /card\.dataset\.taskId = task\.id/);
   assert.equal(open('?tab=goal-calendar&day=today')[1], day);
   assert.deepEqual(open('?tab=focus&period=day')[0].focus, { period: 'day', offset: 0, category: 'all' });
   for (const period of ['day', 'week', 'month', 'all']) {
