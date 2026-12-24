@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-13T18:12:31.805Z",
+  "generatedAt": "2026-12-24T10:55:12.699Z",
   "notes": [
     {
       "id": "DP037",
@@ -3934,6 +3934,20 @@
       "code": "int n = static_cast<int>(nums.size());  // small n, less than 64\nfor (unsigned long long mask = 1; mask < (1ULL << n); ++mask) {\n    std::vector<int> picked;\n    for (int i = 0; i < n; ++i) {\n        if (mask & (1ULL << i)) picked.push_back(nums[i]);\n    }\n    // Check this subsequence.\n}",
       "language": "cpp",
       "sourceUrl": null
+    },
+    {
+      "id": "dp-balance-signed-gap",
+      "title": "Balance DP: store the signed gap, not both totals",
+      "takeaway": "If shifting both totals by the same amount leaves the remaining choices and goal unchanged, store diff = left - right instead of both totals. Keep the sign when it matters which side is ahead.",
+      "details": "In LeetCode 2060, at the same encoded indices (i, j) with compatible consumed prefixes, expanded lengths (12, 9) and (7, 4) both leave three unmatched wildcards on the first side. Store (i, j, diff), advance the lagging side when there is a gap, and compare two literal letters only when diff is zero. With this rule, any new gap after overshooting is at most the size of one token, so three-digit tokens bound the gap to -999 through +999. The decoded strings can be longer.",
+      "tags": [
+        "dynamic-programming",
+        "state-design",
+        "strings"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/check-if-an-original-string-exists-given-two-encoded-strings/"
     }
   ]
 }
