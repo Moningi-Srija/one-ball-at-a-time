@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-24T15:49:45.683Z",
+  "generatedAt": "2026-12-24T15:52:51.887Z",
   "notes": [
     {
       "id": "DP037",
@@ -4057,16 +4057,16 @@
       "sourceUrl": null
     },
     {
-      "id": "two-pointers-simulate-end-removals",
-      "title": "Simulate end removals with two indices",
-      "takeaway": "If a fixed array only loses elements from its ends, represent what remains with [l, r]. Move the bounds instead of erasing elements or copying the array to a deque.",
-      "details": "For median triplets, sort once. The remaining interval's second-largest value is nums[r-1]. Each round uses one element on the left and two on the right. This replaces an O(n) deque copy with O(1) extra bookkeeping after sorting; it does not replace a deque when inserts or other operations break the interval model.",
+      "id": "greedy-median-triplets-extremes",
+      "title": "Maximize triplet medians: take min, max, and second max",
+      "takeaway": "When you can group any three remaining values, take the minimum, maximum, and second maximum. The second maximum scores; the maximum supports it, and the minimum fills the third spot without spending another large value.",
+      "details": "The k largest medians need 2k distinct elements at least as large as the kth median: one median and one maximum per triple. That caps the kth median at the 2kth largest input value. Pairing from the top and filling each triple with a smallest remaining value attains all these bounds: the 2nd, 4th, 6th, and so on, largest values score. Ties are allowed.",
       "tags": [
-        "two-pointers",
-        "space-optimization"
+        "greedy",
+        "two-pointers"
       ],
-      "code": "// Assume at least three elements remain in the sorted interval.\nans += nums[r - 1];\n++l;\nr -= 2;",
-      "language": "cpp",
+      "code": null,
+      "language": null,
       "sourceUrl": null
     }
   ]
