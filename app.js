@@ -40,7 +40,21 @@ if (DEMO_MODE) {
   CATEGORIES.forEach(category => Object.assign(category, demoCategoryCopy[category.id] || {}));
 }
 
-const catById = id => CATEGORIES.find(c => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
+const POINT_CATEGORIES = [...CATEGORIES, { id: 'habit_rewards', label: 'Daily habit bonus', icon: '♡', color: '#cf7193' }];
+const catById = id => POINT_CATEGORIES.find(c => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
+let habitRewards = [];
+function pointEntries() { return log.concat(window.HabitsLogic.rewardEntries(habitRewards)); }
+function habitPointsOn(date) { return window.HabitsLogic.rewardPoints(habitRewards.find(reward => reward.date === date)); }
+
+function updateHabitRewards(rewards) {
+  habitRewards = rewards;
+  renderTodayProgress();
+  if (document.getElementById('tab-dashboard').classList.contains('active')) renderDashboard();
+  if (document.getElementById('tab-analytics').classList.contains('active')) renderAnalytics();
+  if (document.getElementById('tab-log').classList.contains('active')) renderLog();
+  if (document.getElementById('tab-countdowns').classList.contains('active')) renderCountdowns();
+  publishAndroidWidgetSnapshot();
+}
 
 const BODY_SLOT_MESSAGES = [
   'This space is for your body — move it because you want to love and care for it.',
@@ -865,7 +879,7 @@ function buildAndroidWidgetSnapshot(now = new Date(), state = { log, targets, co
     timeZone,
     today: {
       dateKey: localDateKey(now),
-      points: Math.round(points * 100) / 100,
+      points: Math.round((points + habitPointsOn(localDateKey(now))) * 100) / 100,
       target: Number.isFinite(configuredTarget) ? Math.max(0, configuredTarget) : DEFAULT_TARGETS.day,
       completedCount: todayTasks.length,
       dayEndsAt
@@ -1046,6 +1060,7 @@ async function refreshAndroidWidgetSnapshot() {
     if (!state || !Object.prototype.hasOwnProperty.call(state, 'frog')) return;
     await refreshActiveFocusSession({ throwOnError: true, publishWidget: false });
     await dailyGrowthUI.refresh();
+    await habitsUI.refresh();
     await refreshAndroidWidgetCollections(state, epoch, collectionsRevision);
     if (epoch !== androidWidgetEpoch || !androidWidgetReady || revision !== frogSaveRevision || frogSavesPending
       || focusRevision !== focusSessionRevision || focusTimerActionPending
@@ -1118,15 +1133,15 @@ function offsetFromDate(period, pickedDate) {
 
 function pointsInRange(period, offset = 0) {
   const [start, end] = getRange(period, offset);
-  return log.filter(t => t.completedAt >= start && t.completedAt < end)
+  return pointEntries().filter(t => t.completedAt >= start && t.completedAt < end)
             .reduce((sum, t) => sum + t.points, 0);
 }
 
 function categoryPointsInRange(period, offset = 0) {
   const [start, end] = getRange(period, offset);
   const map = {};
-  CATEGORIES.forEach(c => map[c.id] = 0);
-  log.forEach(t => {
+  POINT_CATEGORIES.forEach(c => map[c.id] = 0);
+  pointEntries().forEach(t => {
     if (t.completedAt >= start && t.completedAt < end) {
       map[t.category] = (map[t.category] || 0) + t.points;
     }
@@ -2072,7 +2087,7 @@ function renderTodayCountdown() {
   const end = addDays(startOfDay(now), 1).getTime();
   const elapsed = clamp((now.getTime() - start) / (end - start));
   const todayTasks = todayCompletedTasks();
-  const todayPoints = todayTasks.reduce((sum, task) => sum + Number(task.points || 0), 0);
+  const todayPoints = todayTasks.reduce((sum, task) => sum + Number(task.points || 0), 0) + habitPointsOn(localDateKey());
   const dailyTarget = Math.max(1, Number(targets.day) || DEFAULT_TARGETS.day);
   const pointProgress = clamp(todayPoints / dailyTarget);
   const remainingMinutes = Math.max(0, Math.ceil((end - now.getTime()) / 60000));
@@ -3091,20 +3106,22 @@ function renderTodayProgress() {
   const container = document.getElementById('todayProgress');
   const summary = document.getElementById('todayProgressSummary');
   const tasks = todayCompletedTasks();
-  const points = tasks.reduce((sum, task) => sum + task.points, 0);
+  const rewards = window.HabitsLogic.rewardEntries(habitRewards).filter(entry => entry.date === localDateKey());
+  const entries = [...tasks, ...rewards];
+  const points = entries.reduce((sum, entry) => sum + entry.points, 0);
   const dailyTarget = Math.max(1, Number(targets.day) || DEFAULT_TARGETS.day);
 
-  if (!tasks.length) {
+  if (!entries.length) {
     summary.textContent = timeLeftToday();
     container.innerHTML = '<div class="today-empty">Nothing finished yet. Start with one task — future you deserves something satisfying to look back on.</div>';
     return;
   }
 
-  summary.textContent = `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} finished · ${timeLeftToday()}`;
+  summary.textContent = `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} finished${rewards.length ? ` · +${habitPointsOn(localDateKey())} habit pts` : ''} · ${timeLeftToday()}`;
   container.innerHTML = '';
 
   const byCategory = new Map();
-  tasks.forEach(task => {
+  entries.forEach(task => {
     const entry = byCategory.get(task.category) || { points: 0, count: 0 };
     entry.points += task.points;
     entry.count += 1;
@@ -3159,7 +3176,7 @@ function renderTodayProgress() {
     areas.appendChild(row);
   });
 
-  tasks.forEach(task => {
+  entries.forEach(task => {
     const cat = catById(task.category);
     const item = document.createElement('div');
     item.className = 'today-task-item';
@@ -3173,7 +3190,9 @@ function renderTodayProgress() {
     title.textContent = task.title;
     const meta = document.createElement('div');
     meta.className = 'today-task-meta';
-    meta.textContent = `${cat.icon} ${cat.label} · ${task.points} pts · finished ${fmtDateTime(task.completedAt)}`;
+    meta.textContent = task.source === 'habit'
+      ? `${cat.icon} ${cat.label} · +${task.points} pts · habit bonus (edit in Daily habits)`
+      : `${cat.icon} ${cat.label} · ${task.points} pts · finished ${fmtDateTime(task.completedAt)}`;
     details.appendChild(title);
     if (typeof task.note === 'string' && task.note.trim()) {
       const note = document.createElement('div');
@@ -3478,7 +3497,7 @@ function renderCategoryBreakdown() {
   const map = categoryPointsInRange(dash.period, dash.offset);
   const maxVal = Math.max(1, ...Object.values(map));
 
-  CATEGORIES.forEach(c => {
+  POINT_CATEGORIES.forEach(c => {
     const val = map[c.id] || 0;
     const row = document.createElement('div');
     row.className = 'cat-row';
@@ -5447,33 +5466,33 @@ const analytics = { period: 'week' };
 let analyticsCategoryId = 'glow_up';
 
 function analyticsLogEntries() {
-  if (analytics.period === 'all') return log;
+  if (analytics.period === 'all') return pointEntries();
   const [start, end] = getRange(analytics.period, 0);
-  return log.filter(task => task.completedAt >= start && task.completedAt < end);
+  return pointEntries().filter(task => task.completedAt >= start && task.completedAt < end);
 }
 
 function categoryAnalyticsData() {
   const entries = analyticsLogEntries();
   const map = {};
   const taskCounts = {};
-  CATEGORIES.forEach(category => { map[category.id] = 0; taskCounts[category.id] = 0; });
+  POINT_CATEGORIES.forEach(category => { map[category.id] = 0; taskCounts[category.id] = 0; });
   entries.forEach(task => {
     map[task.category] = (map[task.category] || 0) + task.points;
-    taskCounts[task.category] = (taskCounts[task.category] || 0) + 1;
+    if (task.source !== 'habit') taskCounts[task.category] = (taskCounts[task.category] || 0) + 1;
   });
   return { entries, map, taskCounts };
 }
 
 function categoryPointsAllTime() {
   const map = {};
-  CATEGORIES.forEach(c => map[c.id] = 0);
-  log.forEach(t => { map[t.category] = (map[t.category] || 0) + t.points; });
+  POINT_CATEGORIES.forEach(c => map[c.id] = 0);
+  pointEntries().forEach(t => { map[t.category] = (map[t.category] || 0) + t.points; });
   return map;
 }
 
 function pointsByDOW() {
   const totals = [0, 0, 0, 0, 0, 0, 0]; // Sun..Sat
-  log.forEach(t => { totals[new Date(t.completedAt).getDay()] += t.points; });
+  pointEntries().forEach(t => { totals[new Date(t.completedAt).getDay()] += t.points; });
   return [1, 2, 3, 4, 5, 6, 0].map(i => totals[i]); // reorder Mon..Sun
 }
 
@@ -5483,7 +5502,7 @@ function trendSeries(days) {
   for (let i = days - 1; i >= 0; i--) {
     const d = addDays(startOfDay(new Date()), -i);
     const dEnd = addDays(d, 1);
-    const pts = log.filter(t => t.completedAt >= d.getTime() && t.completedAt < dEnd.getTime())
+    const pts = pointEntries().filter(t => t.completedAt >= d.getTime() && t.completedAt < dEnd.getTime())
                    .reduce((s, t) => s + t.points, 0);
     labels.push(d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
     data.push(pts);
@@ -5493,12 +5512,13 @@ function trendSeries(days) {
 
 function analyticsDailyTrendSeries() {
   const today = startOfDay(new Date());
+  const scores = pointEntries();
   let start;
   let periodLabel;
 
   if (analytics.period === 'all') {
-    start = log.length
-      ? startOfDay(new Date(Math.min(...log.map(task => task.completedAt))))
+    start = scores.length
+      ? startOfDay(new Date(Math.min(...scores.map(task => task.completedAt))))
       : today;
     periodLabel = 'All time';
   } else {
@@ -5508,7 +5528,7 @@ function analyticsDailyTrendSeries() {
   }
 
   const pointsByDay = new Map();
-  log.forEach(task => {
+  scores.forEach(task => {
     const taskDay = localDateKey(new Date(task.completedAt));
     pointsByDay.set(taskDay, (pointsByDay.get(taskDay) || 0) + task.points);
   });
@@ -5531,12 +5551,13 @@ function analyticsDailyTrendSeries() {
 
 function allTimeCategoryDailySeries(categoryId) {
   const today = startOfDay(new Date());
-  const start = log.length
-    ? startOfDay(new Date(Math.min(...log.map(task => task.completedAt))))
+  const scores = pointEntries();
+  const start = scores.length
+    ? startOfDay(new Date(Math.min(...scores.map(task => task.completedAt))))
     : today;
   const pointsByDay = new Map();
 
-  log.filter(task => task.category === categoryId).forEach(task => {
+  scores.filter(task => task.category === categoryId).forEach(task => {
     const key = localDateKey(new Date(task.completedAt));
     pointsByDay.set(key, (pointsByDay.get(key) || 0) + task.points);
   });
@@ -5579,15 +5600,16 @@ function dailyPointInteraction(dates, categoryId = 'all') {
 }
 
 function computeStreaks() {
-  const daySet = new Set(log.map(t => new Date(t.completedAt).toDateString()));
+  const scores = pointEntries();
+  const daySet = new Set(scores.map(t => new Date(t.completedAt).toDateString()));
   let current = 0;
   let cursor = new Date();
   if (!daySet.has(cursor.toDateString())) cursor = addDays(cursor, -1);
   while (daySet.has(cursor.toDateString())) { current++; cursor = addDays(cursor, -1); }
 
   let best = 0, run = 0;
-  if (log.length) {
-    const minDate = startOfDay(new Date(Math.min(...log.map(t => t.completedAt))));
+  if (scores.length) {
+    const minDate = startOfDay(new Date(Math.min(...scores.map(t => t.completedAt))));
     let d = new Date(minDate);
     const today = startOfDay(new Date());
     while (d <= today) {
@@ -5599,7 +5621,7 @@ function computeStreaks() {
 }
 
 function renderStatChips() {
-  const totalPts = log.reduce((s, t) => s + t.points, 0);
+  const totalPts = pointEntries().reduce((s, t) => s + t.points, 0);
   const streaks = computeStreaks();
   const { data: last30 } = trendSeries(30);
   const avg30 = last30.length ? Math.round((last30.reduce((a, b) => a + b, 0) / 30) * 10) / 10 : 0;
@@ -5692,7 +5714,7 @@ function renderCharts() {
   });
 
   const { map: catMap } = categoryAnalyticsData();
-  const catEntries = CATEGORIES.map(c => ({ c, val: catMap[c.id] || 0 })).filter(e => e.val > 0);
+  const catEntries = POINT_CATEGORIES.map(c => ({ c, val: catMap[c.id] || 0 })).filter(e => e.val > 0);
   charts.doughnut = new Chart(document.getElementById('categoryDoughnut'), {
     type: 'doughnut',
     data: {
@@ -5726,19 +5748,19 @@ function renderCharts() {
 function renderCategoryHistoryChart() {
   const picker = document.getElementById('categoryHistorySelect');
   if (!picker.options.length) {
-    CATEGORIES.forEach(category => {
+    POINT_CATEGORIES.forEach(category => {
       const option = document.createElement('option');
       option.value = category.id;
       option.textContent = `${category.icon} ${category.label}`;
       picker.appendChild(option);
     });
   }
-  if (!CATEGORIES.some(category => category.id === analyticsCategoryId)) analyticsCategoryId = CATEGORIES[0].id;
+  if (!POINT_CATEGORIES.some(category => category.id === analyticsCategoryId)) analyticsCategoryId = CATEGORIES[0].id;
   picker.value = analyticsCategoryId;
 
   const category = catById(analyticsCategoryId);
   const { labels, data, dates } = allTimeCategoryDailySeries(analyticsCategoryId);
-  const categoryTasks = log.filter(task => task.category === analyticsCategoryId);
+  const categoryTasks = pointEntries().filter(task => task.category === analyticsCategoryId);
   const activeDays = data.filter(points => points > 0).length;
   const zeroDays = data.length - activeDays;
   const totalPoints = data.reduce((sum, points) => sum + points, 0);
@@ -5807,14 +5829,16 @@ function renderCategoryInsights() {
   });
   const { entries, map, taskCounts } = categoryAnalyticsData();
   const total = entries.reduce((sum, task) => sum + task.points, 0);
-  const ranked = CATEGORIES
+  const ranked = POINT_CATEGORIES
     .map(category => ({ category, points: map[category.id] || 0, tasks: taskCounts[category.id] || 0 }))
     .filter(entry => entry.points > 0)
     .sort((a, b) => b.points - a.points);
   const list = document.getElementById('categoryRankings');
   const hint = document.getElementById('leaderboardHint');
   list.innerHTML = '';
-  hint.textContent = total ? `${total} pts across ${entries.length} ${entries.length === 1 ? 'task' : 'tasks'}` : 'No points yet';
+  const completedCount = entries.filter(entry => entry.source !== 'habit').length;
+  const bonusPoints = entries.filter(entry => entry.source === 'habit').reduce((sum, entry) => sum + entry.points, 0);
+  hint.textContent = total ? `${total} pts · ${completedCount} completed tasks${bonusPoints ? ` · includes ${bonusPoints} habit bonus pts` : ''}` : 'No points yet';
 
   if (!ranked.length) {
     list.innerHTML = '<div class="category-insight-empty">Finish a task to see where your energy is going.</div>';
@@ -5839,7 +5863,7 @@ function renderCategoryInsights() {
       const value = document.createElement('div');
       value.className = 'ranking-value';
       const share = total ? Math.round((entry.points / total) * 100) : 0;
-      value.textContent = `${entry.points} pts · ${share}% · ${entry.tasks} ${entry.tasks === 1 ? 'task' : 'tasks'}`;
+      value.textContent = `${entry.points} pts · ${share}% · ${entry.tasks} ${entry.tasks === 1 ? 'task' : 'tasks'}${entries.some(item => item.category === entry.category.id && item.source === 'habit') ? ' + habit bonus' : ''}`;
       row.append(rank, name, bar, value);
       list.appendChild(row);
     });
@@ -5893,16 +5917,17 @@ document.addEventListener('keydown', event => {
 
 function dailyAccountabilityData() {
   const today = startOfDay(new Date());
-  const firstCompletedAt = log.length ? Math.min(...log.map(task => task.completedAt)) : Date.now();
+  const scores = pointEntries();
+  const firstCompletedAt = scores.length ? Math.min(...scores.map(task => task.completedAt)) : Date.now();
   const firstDay = startOfDay(new Date(firstCompletedAt));
   const target = targets.day;
   const pointsByDay = new Map();
   const tasksByDay = new Map();
 
-  log.forEach(task => {
+  scores.forEach(task => {
     const key = localDateKey(new Date(task.completedAt));
     pointsByDay.set(key, (pointsByDay.get(key) || 0) + task.points);
-    tasksByDay.set(key, (tasksByDay.get(key) || 0) + 1);
+    if (task.source !== 'habit') tasksByDay.set(key, (tasksByDay.get(key) || 0) + 1);
   });
 
   const days = [];
@@ -5934,7 +5959,7 @@ function renderDailyAccountability() {
   const todayRecord = data.days[data.days.length - 1];
   const firstDate = new Date(data.firstCompletedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
-  document.getElementById('accountabilityHint').textContent = `Since your first logged task on ${firstDate}`;
+  document.getElementById('accountabilityHint').textContent = `Since your first task or habit bonus on ${firstDate}`;
   summary.innerHTML = [
     { value: data.days.length, label: 'Calendar Days' },
     { value: `${data.elapsedHours}h`, label: 'Time Elapsed' },
@@ -5983,12 +6008,11 @@ function renderHeatmap() {
   const days = weeks * 7;
   const grid = document.getElementById('heatmapGrid');
   grid.innerHTML = '';
-  const maxPts = Math.max(1, ...log.map(t => t.points));
 
   for (let i = days - 1; i >= 0; i--) {
     const d = addDays(startOfDay(new Date()), -i);
     const dEnd = addDays(d, 1);
-    const pts = log.filter(t => t.completedAt >= d.getTime() && t.completedAt < dEnd.getTime())
+    const pts = pointEntries().filter(t => t.completedAt >= d.getTime() && t.completedAt < dEnd.getTime())
                    .reduce((s, t) => s + t.points, 0);
     let level = 0;
     if (pts > 0) level = 1;
@@ -6051,7 +6075,7 @@ const RECAP_OPENERS = [
 ];
 
 function generateRecap() {
-  if (log.length === 0) {
+  if (pointEntries().length === 0) {
     document.getElementById('recapText').textContent =
       "Not a single entry in the log yet. Every legend has a first chapter — go finish something on the Board and come back for your recap.";
     const q = pickQuote('life');
@@ -6065,7 +6089,7 @@ function generateRecap() {
   const weekTarget = targets.week || 1;
   const lastWeekPts = pointsInRange('week', -1);
   const streaks = computeStreaks();
-  const totalAllTime = log.reduce((s, t) => s + t.points, 0);
+  const totalAllTime = pointEntries().reduce((s, t) => s + t.points, 0);
 
   const catMap = categoryPointsInRange('week', 0);
   let topCatId = 'other', topVal = -1;
@@ -6796,7 +6820,7 @@ function renderLog() {
   const dateFilter = document.getElementById('logDateFilter');
 
   if (categoryFilter.options.length === 1) {
-    CATEGORIES.forEach(category => {
+    POINT_CATEGORIES.forEach(category => {
       const option = document.createElement('option');
       option.value = category.id;
       option.textContent = `${category.icon} ${category.label}`;
@@ -6806,13 +6830,15 @@ function renderLog() {
 
   categoryFilter.value = logCategoryFilter;
   dateFilter.value = logDateFilter;
-  const visibleTasks = log.filter(task =>
+  const visibleTasks = pointEntries().filter(task =>
     (logCategoryFilter === 'all' || task.category === logCategoryFilter) &&
     (!logDateFilter || localDateKey(new Date(task.completedAt)) === logDateFilter)
   );
 
   body.innerHTML = '';
-  const countText = `${visibleTasks.length} completed task${visibleTasks.length === 1 ? '' : 's'}`;
+  const taskCount = visibleTasks.filter(entry => entry.source !== 'habit').length;
+  const rewardCount = visibleTasks.length - taskCount;
+  const countText = `${taskCount} completed task${taskCount === 1 ? '' : 's'}${rewardCount ? ` · ${rewardCount} habit bonus${rewardCount === 1 ? '' : 'es'}` : ''}`;
   const filterDescription = [];
   if (logCategoryFilter !== 'all') filterDescription.push(catById(logCategoryFilter).label);
   if (logDateFilter) {
@@ -6838,9 +6864,9 @@ function renderLog() {
       <td></td>
       <td><span class="cat-badge" style="background:${cat.color}; padding:4px 11px; border-radius:999px; font-size:11px; font-weight:700;">${cat.icon} ${cat.label}</span></td>
       <td>${t.points}</td>
-      <td>${fmtDateTime(t.startedAt)}</td>
-      <td>${fmtDateTime(t.completedAt)}</td>
-      <td>${fmtDuration(t.duration)}</td>
+      <td>${t.source === 'habit' ? '—' : fmtDateTime(t.startedAt)}</td>
+      <td>${t.source === 'habit' ? t.date + ' · daily bonus' : fmtDateTime(t.completedAt)}</td>
+      <td>${t.source === 'habit' ? '—' : fmtDuration(t.duration)}</td>
       <td></td>
     `;
     const taskCell = row.firstElementChild;
@@ -6856,6 +6882,17 @@ function renderLog() {
     }
     const editCell = row.lastElementChild;
     editCell.className = 'log-actions';
+    if (t.source === 'habit') {
+      const habitLink = document.createElement('button');
+      habitLink.className = 'btn ghost small';
+      habitLink.textContent = 'View habits';
+      habitLink.addEventListener('click', () => {
+        document.querySelector('[data-tab="board"]').click();
+        habitsUI.showDay(t.date);
+        document.getElementById('dailyHabits').scrollIntoView({ block: 'center', behavior: 'smooth' });
+      });
+      editCell.appendChild(habitLink); body.appendChild(row); return;
+    }
     const editButton = document.createElement('button');
     editButton.className = 'btn ghost small';
     editButton.textContent = 'Edit';
@@ -7062,6 +7099,7 @@ const dailyGrowthUI = window.DailyGrowthUI.mount({
 });
 const habitsUI = window.HabitsUI.mount({
   document, demo: DEMO_MODE, request: apiRequest, toast: showToast,
+  onRewardsChange: updateHabitRewards,
   onUnauthorized: () => showLogin('Your session expired. Sign in to load your habits again.'),
 });
 const dayPlanUI = window.DayPlanUI.mount({

@@ -15,16 +15,30 @@ const conflict = mark => new HabitsError(409, 'habit_conflict', 'This check-in c
 async function initHabitsSchema(client) {
   await client.query(`CREATE TABLE IF NOT EXISTS habit_checkins (
     logged_on DATE NOT NULL CHECK (logged_on >= DATE '2000-01-01'),
-    habit_id TEXT NOT NULL CHECK (habit_id IN ('protein', 'bath', 'walk', 'laptop')),
+    habit_id TEXT NOT NULL CHECK (habit_id IN ('protein', 'bath', 'walk', 'laptop', 'cp_sitting')),
     completed BOOLEAN NOT NULL,
     revision BIGINT NOT NULL DEFAULT 0 CHECK (revision BETWEEN 0 AND 9007199254740990),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY (logged_on, habit_id)
   )`);
+  // Expand the existing constraint without changing any saved check-ins.
+  await client.query(`ALTER TABLE habit_checkins DROP CONSTRAINT IF EXISTS habit_checkins_habit_id_check;
+    ALTER TABLE habit_checkins ADD CONSTRAINT habit_checkins_habit_id_check
+      CHECK (habit_id IN ('protein', 'bath', 'walk', 'laptop', 'cp_sitting'))`);
 }
 
 function createHabitsStore(pool) {
   return {
+    async listRewards() {
+      const result = await pool.query(`SELECT logged_on::text AS date,
+        COUNT(*) FILTER (WHERE completed AND habit_id IN ('protein', 'bath', 'walk', 'laptop')) = 4 AS basics,
+        BOOL_OR(completed AND habit_id = 'cp_sitting') AS cp
+        FROM habit_checkins GROUP BY logged_on
+        HAVING COUNT(*) FILTER (WHERE completed AND habit_id IN ('protein', 'bath', 'walk', 'laptop')) = 4
+          OR BOOL_OR(completed AND habit_id = 'cp_sitting')
+        ORDER BY logged_on`);
+      return result.rows.map(row => ({ date: row.date, basics: row.basics, cp: row.cp }));
+    },
     async listMarks(from, to) {
       const checked = Logic.validateRange(from, to);
       if (!checked.ok) throw new HabitsError(400, 'invalid_habit_range', checked.error);

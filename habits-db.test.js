@@ -14,8 +14,15 @@ test('PostgreSQL: habits persist across clients, preserve undo and serialize con
   let created = false;
   try {
     await admin.query(`CREATE SCHEMA ${schema}`); created = true;
+    // Simulate the deployed four-habit schema and preserve an existing entry.
+    await pool.query(`CREATE TABLE habit_checkins (
+      logged_on date NOT NULL, habit_id text NOT NULL CHECK (habit_id IN ('protein', 'bath', 'walk', 'laptop')),
+      completed boolean NOT NULL, revision bigint NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+      PRIMARY KEY (logged_on, habit_id));
+      INSERT INTO habit_checkins (logged_on, habit_id, completed) VALUES ('2020-01-01', 'walk', true)`);
     await initHabitsSchema(pool); await initHabitsSchema(pool);
     const laptop = createHabitsStore(pool), phone = createHabitsStore(pool);
+    assert.equal((await phone.listMarks('2020-01-01', '2020-01-01'))[0].completed, true);
     const date = '2020-01-08';
     const input = { completed: true, revision: null, timeZone: 'UTC' };
     const duplicates = await Promise.all([laptop.saveMark(date, 'laptop', input), phone.saveMark(date, 'laptop', input)]);
@@ -45,6 +52,18 @@ test('PostgreSQL: habits persist across clients, preserve undo and serialize con
     } });
     await assert.rejects(failing.saveMark(date, 'laptop', { ...input, revision: 1 }), /Interrupted/);
     assert.deepEqual((await phone.listMarks(date, date)).find(mark => mark.habitId === 'laptop'), undo);
+    assert.deepEqual(await phone.listRewards(), []);
+    await phone.saveMark(date, 'cp_sitting', input);
+    assert.deepEqual(await laptop.listRewards(), [{ date, basics: false, cp: true }]);
+    const dayMarks = await laptop.listMarks(date, date);
+    for (const habitId of ['protein', 'bath', 'walk', 'laptop']) {
+      await laptop.saveMark(date, habitId, { ...input, revision: dayMarks.find(mark => mark.habitId === habitId).revision });
+    }
+    assert.deepEqual(await phone.listRewards(), [{ date, basics: true, cp: true }]);
+    await phone.saveMark(date, 'cp_sitting', { ...input, completed: false, revision: 0 });
+    assert.deepEqual(await laptop.listRewards(), [{ date, basics: true, cp: false }]);
+    await phone.saveMark(date, 'cp_sitting', { ...input, revision: 1 });
+    assert.deepEqual(await laptop.listRewards(), [{ date, basics: true, cp: true }]);
   } finally {
     await pool.end();
     // Exact schema created by this test in the explicit disposable cluster only.

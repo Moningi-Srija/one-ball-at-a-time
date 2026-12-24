@@ -9,7 +9,14 @@ function registerHabitsRoutes(app, requireAuth, store) {
       return res.status(500).json({ error: 'habits_request_failed', message: 'Could not load or save your habits. Please try again.' });
     }
   };
-  app.get('/api/habits', requireAuth, handle(async req => ({ marks: await store.listMarks(req.query.from, req.query.to) })));
-  app.put('/api/habits/:date/:habitId', requireAuth, handle(async req => ({ mark: await store.saveMark(req.params.date, req.params.habitId, req.body) })));
+  app.get('/api/habits', requireAuth, handle(async req => ({
+    marks: await store.listMarks(req.query.from, req.query.to), rewards: await store.listRewards(),
+  })));
+  app.put('/api/habits/:date/:habitId', requireAuth, handle(async req => {
+    const mark = await store.saveMark(req.params.date, req.params.habitId, req.body);
+    // Return the current day's marks so another device's habit changes are also
+    // reflected before the browser recalculates its daily bonus.
+    return { mark, dayMarks: await store.listMarks(req.params.date, req.params.date) };
+  }));
 }
 module.exports = { registerHabitsRoutes };

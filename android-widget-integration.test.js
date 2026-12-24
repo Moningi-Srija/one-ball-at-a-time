@@ -65,6 +65,7 @@ function setup({ demo = false, ready = true, bridge = true, requestGet, requestP
     confirmAndroidWidgetFocusTotals() {}, refreshAndroidWidgetCollections: async () => {},
     activeSaveQueue: Promise.resolve(), activeSaveRevision: 0, activeSavesPending: 0,
     dailyGrowthUI: { refresh: () => refreshIntention(context) },
+    habitsUI: { refresh: async () => {} }, habitPointsOn: () => 0,
     androidWidgetReady: ready, androidWidgetEpoch: 0, androidWidgetRefreshing: false,
     frogSaveQueue: Promise.resolve(), frogSaveRevision: 0, frogSavesPending: 0,
     activeFocusSession: null, focusSessions: [], focusSessionRevision: 0,
@@ -175,6 +176,19 @@ test('Top 5 projection is bounded, literal and limited to active titles/start ma
     assert.deepEqual(plain(context.androidTopFiveSnapshot(value)), {});
   }
   assert.deepEqual(plain(context.androidTopFiveSnapshot({ tasks: [], syncedAt: instant })), { topFive: { syncedAt: instant, tasks: [] } });
+});
+
+test('score widget includes confirmed habit bonuses without inventing completed tasks', () => {
+  const { context } = setup();
+  context.habitPointsOn = day => day === '2026-12-12' ? 2.25 : 0;
+  const snapshot = plain(context.buildAndroidWidgetSnapshot(new Date(instant), {
+    log: [{ title: 'Real task', completedAt: instant, points: 4 }], targets: { day: 25 },
+  }));
+  assert.equal(snapshot.today.points, 6.25);
+  assert.equal(snapshot.today.completedCount, 1);
+  assert.doesNotMatch(JSON.stringify(snapshot), /cp_sitting|protein|Real task/);
+  context.habitPointsOn = () => 1;
+  assert.equal(context.buildAndroidWidgetSnapshot(new Date(instant), { log: [], targets: { day: 25 } }).today.points, 1);
 });
 
 test('Top 5 publishes adds, edits, starts, finishes and removal only after successful active saves', async () => {

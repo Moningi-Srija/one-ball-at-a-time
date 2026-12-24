@@ -276,6 +276,10 @@ body { background: linear-gradient(145deg, #fff4fa, #f8f1fc 65%, #fff4f8); backg
 .habit-peach { --habit-fill: var(--studio-peach); }
 .habit-lilac { --habit-fill: var(--studio-lilac); }
 .habit-mint { --habit-fill: var(--studio-mint); }
+.habit-cp { grid-column: 1 / -1; min-height: 76px; grid-template-columns: 30px 1fr 26px; align-items: center; }
+.habit-cp .habit-copy { grid-column: 2; grid-row: 1; }
+.habit-cp .habit-check { grid-column: 3; }
+.habits-rewards { margin: 12px 0 0; font: 500 12px/1.6 var(--sans); color: var(--accent); }
 .habit-icon { font: 500 22px/1 var(--sans); opacity: .75; }
 .habit-copy { grid-column: 1 / -1; grid-row: 2; display: grid; gap: 4px; }
 .habit-copy strong { font-size: 13px; font-weight: 600; line-height: 1.3; }

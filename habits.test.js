@@ -17,8 +17,8 @@ const memory = () => {
   return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
 };
 
-test('four independent habits; laptop habit is showing up, not an hours goal', () => {
-  assert.deepEqual(Logic.HABITS.map(h => h.id), ['protein', 'bath', 'walk', 'laptop']);
+test('four original habits and a separate two-hour CP habit', () => {
+  assert.deepEqual(Logic.HABITS.map(h => h.id), ['protein', 'bath', 'walk', 'laptop', 'cp_sitting']);
   assert.equal(Logic.HABITS[3].detail, 'Showing up counts.');
   assert.equal(Logic.countForDay([mark(), mark({ habitId: 'walk' }), mark({ habitId: 'bath', completed: false }), mark({ date: '2020-01-07' })], DATE), 2);
 });
@@ -87,12 +87,14 @@ function mockStore(implementation) {
 }
 
 test('schema is additive and uniquely keys each habit/day with bounded stable IDs', async () => {
-  let schema;
-  await initHabitsSchema({ query: async sql => { schema = sql; } });
+  let schema = '';
+  await initHabitsSchema({ query: async sql => { schema += sql; } });
   assert.match(schema, /CREATE TABLE IF NOT EXISTS habit_checkins/);
   assert.match(schema, /PRIMARY KEY \(logged_on, habit_id\)/);
   assert.match(schema, /'protein', 'bath', 'walk', 'laptop'/);
-  assert.doesNotMatch(schema, /\b(DROP|DELETE|TRUNCATE|UPDATE)\b/);
+  assert.match(schema, /DROP CONSTRAINT IF EXISTS habit_checkins_habit_id_check/);
+  assert.match(schema, /'cp_sitting'/);
+  assert.doesNotMatch(schema, /\b(DROP TABLE|DELETE|TRUNCATE|UPDATE)\b/);
 });
 
 test('store listing is bounded and parameterized; invalid ranges never query', async () => {
@@ -151,14 +153,14 @@ test('both routes are authenticated, forward exact IDs and return safe errors', 
   const routes = []; const auth = () => {};
   const app = Object.fromEntries(['get', 'put'].map(method => [method, (path, ...handlers) => routes.push({ method, path, handlers })]));
   let failure;
-  registerHabitsRoutes(app, auth, { listMarks: async (from, to) => { assert.equal(from, DATE); assert.equal(to, DATE); return [mark()]; },
+  registerHabitsRoutes(app, auth, { listRewards: async () => [], listMarks: async (from, to) => { assert.equal(from, DATE); assert.equal(to, DATE); return [mark()]; },
     saveMark: async (date, id, body) => { if (failure) throw failure; assert.equal(date, DATE); assert.equal(id, 'laptop'); assert.equal(body.completed, true); return mark(); } });
   assert.deepEqual(routes.map(r => r.path), ['/api/habits', '/api/habits/:date/:habitId']);
   for (const r of routes) assert.equal(r.handlers[0], auth);
   const response = () => ({ code: 200, status(code) { this.code = code; return this; }, json(value) { this.body = value; return this; } });
   const request = { query: { from: DATE, to: DATE }, params: { date: DATE, habitId: 'laptop' }, body: payload() };
-  const get = response(); await routes[0].handlers.at(-1)(request, get); assert.deepEqual(get.body, { marks: [mark()] });
-  const saved = response(); await routes[1].handlers.at(-1)(request, saved); assert.deepEqual(saved.body, { mark: mark() });
+  const get = response(); await routes[0].handlers.at(-1)(request, get); assert.deepEqual(get.body, { marks: [mark()], rewards: [] });
+  const saved = response(); await routes[1].handlers.at(-1)(request, saved); assert.deepEqual(saved.body, { mark: mark(), dayMarks: [mark()] });
   for (const error of [new HabitsError(409, 'habit_conflict', 'Changed.', { mark: mark() }), new Error('private database connection')]) {
     failure = error; const res = response(); await routes[1].handlers.at(-1)(request, res);
     assert.equal(res.code, error.status || 500); assert.doesNotMatch(JSON.stringify(res.body), /private database/);
@@ -184,13 +186,15 @@ class Element {
 }
 function setup({ request, storage = memory(), demo = false } = {}) {
   let instant = NOW; let unauthorized = 0;
+  const rewardUpdates = [];
   const root = new Element('section'); const events = {};
   const document = { getElementById: () => root, createElement: tag => new Element(tag),
     addEventListener: (name, cb) => { events[name] = cb; },
     defaultView: { localStorage: storage, addEventListener: (name, cb) => { events[name] = cb; } } };
-  const ui = mount({ document, demo, request: request || (async () => ({ marks: [] })),
+  const ui = mount({ document, demo, request: request || (async () => ({ marks: [], rewards: [] })),
+    onRewardsChange: rewards => rewardUpdates.push(rewards),
     now: () => instant, timeZone: () => 'UTC', onUnauthorized: () => { unauthorized++; ui.close(); } });
-  return { ui, root, storage, events, advance: value => { instant = new Date(value); }, unauthorized: () => unauthorized,
+  return { ui, root, storage, events, rewardUpdates, advance: value => { instant = new Date(value); }, unauthorized: () => unauthorized,
     habit: id => root.all().find(node => node.attributes['aria-label'] === Logic.HABITS.find(habit => habit.id === id).title),
     input: () => root.all().find(node => node.tag === 'input'),
     node: cls => root.all().find(node => node.className.split(' ').includes(cls)) };
@@ -216,20 +220,20 @@ test('UI ticks/undoes, reloads, checks yesterday independently, and naturally st
 
 test('UI disables during a save and does not optimistically claim an unsaved check-in', async () => {
   const pending = deferred(); let writes = 0;
-  const view = setup({ request: async (_, options) => options?.method === 'PUT' ? (writes++, pending.promise) : { marks: [] } });
+  const view = setup({ request: async (_, options) => options?.method === 'PUT' ? (writes++, pending.promise) : { marks: [], rewards: [] } });
   await view.ui.open(); const saving = view.habit('laptop').click();
   assert.equal(view.habit('laptop').attributes['aria-pressed'], 'false'); assert.equal(view.habit('walk').disabled, true);
   await view.habit('laptop').click(); assert.equal(writes, 1);
-  pending.resolve({ mark: mark() }); await saving;
+  pending.resolve({ mark: mark(), dayMarks: [mark()] }); await saving;
   assert.equal(view.habit('laptop').attributes['aria-pressed'], 'true'); assert.equal(view.habit('walk').disabled, false);
 });
 
 test('logout ignores late reads and writes; session expiry clears check-ins', async () => {
   const read = deferred(); const view = setup({ request: () => read.promise });
-  const loading = view.ui.open(); view.ui.close(); read.resolve({ marks: [mark()] }); await loading;
+  const loading = view.ui.open(); view.ui.close(); read.resolve({ marks: [mark()], rewards: [] }); await loading;
   assert.equal(view.habit('laptop').attributes['aria-pressed'], 'false'); assert.equal(view.habit('laptop').disabled, true);
-  const write = deferred(); const other = setup({ request: (_, opts) => opts ? write.promise : Promise.resolve({ marks: [] }) });
-  await other.ui.open(); const saving = other.habit('laptop').click(); other.ui.close(); write.resolve({ mark: mark() }); await saving;
+  const write = deferred(); const other = setup({ request: (_, opts) => opts ? write.promise : Promise.resolve({ marks: [], rewards: [] }) });
+  await other.ui.open(); const saving = other.habit('laptop').click(); other.ui.close(); write.resolve({ mark: mark(), dayMarks: [mark()] }); await saving;
   assert.equal(other.habit('laptop').attributes['aria-pressed'], 'false');
   const expired = setup({ request: async () => { throw Object.assign(new Error('expired'), { status: 401 }); } });
   await expired.ui.open(); assert.equal(expired.unauthorized(), 1); assert.equal(expired.habit('laptop').disabled, true);
@@ -237,21 +241,21 @@ test('logout ignores late reads and writes; session expiry clears check-ins', as
 
 test('failed reads show unknown history, not fake zeros; conflicts show the latest mark without resubmitting', async () => {
   const broken = setup({ request: async () => { throw new Error('offline'); } }); await broken.ui.open();
-  assert.equal(broken.habit('walk').disabled, true); assert.equal(broken.node('habits-summary').children[0].textContent, '— / 4');
+  assert.equal(broken.habit('walk').disabled, true); assert.equal(broken.node('habits-summary').children[0].textContent, '— / 5');
   const view = setup({ request: async (_, options) => {
-    if (!options) return { marks: [mark()] };
+    if (!options) return { marks: [mark()], rewards: [] };
     throw Object.assign(new Error('Changed elsewhere'), { status: 409, payload: { mark: mark({ revision: 2 }) } });
   } });
   await view.ui.open(); await view.habit('laptop').click();
-  assert.equal(view.habit('laptop').attributes['aria-pressed'], 'true'); assert.equal(view.node('habits-status').textContent, 'Changed elsewhere');
+  assert.equal(view.habit('laptop').attributes['aria-pressed'], 'true'); assert.equal(view.node('habits-status').textContent, '');
 });
 
 test('out-of-order week loads cannot replace the selected week', async () => {
   const first = deferred(), next = deferred(); let reads = 0;
   const view = setup({ request: () => ++reads === 1 ? first.promise : next.promise });
   const loading = view.ui.open(); view.input().value = '2019-12-31'; const change = view.input().listeners.change();
-  next.resolve({ marks: [mark({ date: '2019-12-31' })] }); await change;
-  first.resolve({ marks: [mark({ habitId: 'walk' })] }); await loading;
+  next.resolve({ marks: [mark({ date: '2019-12-31' })], rewards: [] }); await change;
+  first.resolve({ marks: [mark({ habitId: 'walk' })], rewards: [] }); await loading;
   assert.equal(view.input().value, '2019-12-31'); assert.equal(view.habit('laptop').attributes['aria-pressed'], 'true');
   assert.equal(view.habit('walk').attributes['aria-pressed'], 'false');
 });
@@ -279,4 +283,83 @@ test('app integration loads dependencies, wires lifecycle and serves only browse
     handlers.get('fetch')({ request: { method, url: `https://example.test${endpoint}`, mode: 'cors' },
       respondWith() { assert.fail('Private habit data must bypass the shell cache'); } });
   }
+});
+
+test('daily four earn 1.25 together; CP earns 1 independently; total is capped at 2.25', () => {
+  const basics = Logic.BASE_IDS.map(habitId => mark({ habitId }));
+  const cp = mark({ habitId: 'cp_sitting' });
+  assert.equal(Logic.rewardPoints(Logic.rewardForDay(basics.slice(0, 3), DATE)), 0);
+  assert.equal(Logic.rewardPoints(Logic.rewardForDay(basics, DATE)), 1.25);
+  assert.equal(Logic.rewardPoints(Logic.rewardForDay([cp], DATE)), 1);
+  assert.equal(Logic.rewardPoints(Logic.rewardForDay([...basics, cp], DATE)), 2.25);
+  assert.equal(Logic.rewardPoints(Logic.rewardForDay([...basics, cp, cp], DATE)), 2.25);
+  assert.equal(Logic.rewardPoints(Logic.rewardForDay([...basics.slice(0, 3), cp, mark({ completed: false })], DATE)), 1);
+  assert.equal(Logic.rewardPoints(Logic.rewardForDay(basics, '2020-01-07')), 0);
+  assert.equal(Logic.validateRewards([{ date: DATE, basics: true, cp: false }, { date: DATE, basics: false, cp: true }]).ok, false);
+  assert.equal(Logic.validateRewards([{ date: DATE, basics: 1, cp: true }]).ok, false);
+});
+
+test('UI awards only confirmed bonuses, preserves backdated rewards and does not double-award', async () => {
+  const view = setup({ demo: true }); await view.ui.open();
+  const earned = date => Logic.rewardPoints(view.rewardUpdates.at(-1)?.find(reward => reward.date === date));
+  await view.habit('cp_sitting').click(); assert.equal(earned(DATE), 1);
+  for (const id of Logic.BASE_IDS) await view.habit(id).click();
+  assert.equal(earned(DATE), 2.25); assert.match(view.node('habits-rewards').textContent, /2.25 \/ 2.25/);
+  await view.habit('bath').click(); assert.equal(earned(DATE), 1);
+  await view.habit('bath').click(); assert.equal(earned(DATE), 2.25);
+  await view.ui.showDay('2020-01-07');
+  for (const id of Logic.BASE_IDS) await view.habit(id).click();
+  assert.equal(earned('2020-01-07'), 1.25); assert.equal(earned(DATE), 2.25);
+  const reloaded = setup({ demo: true, storage: view.storage }); await reloaded.ui.open();
+  assert.deepEqual(reloaded.rewardUpdates.at(-1).sort((a, b) => a.date.localeCompare(b.date)), view.rewardUpdates.at(-1).sort((a, b) => a.date.localeCompare(b.date)));
+  await view.ui.showDay('2019-12-20');
+  assert.equal(earned(DATE), 2.25, 'viewing a different week must not discard other bonus dates');
+  view.ui.close(); assert.deepEqual(view.rewardUpdates.at(-1), []);
+});
+
+test('malformed or failed saves never publish an earned bonus', async () => {
+  const view = setup({ request: async (_, opts) => {
+    if (!opts) return { marks: Logic.BASE_IDS.slice(0, 3).map(habitId => mark({ habitId })), rewards: [] };
+    return { mark: mark(), dayMarks: [{ date: 'not-a-date' }] };
+  } });
+  await view.ui.open(); await view.habit('laptop').click();
+  assert.deepEqual(view.rewardUpdates, [[]]);
+  assert.equal(view.habit('laptop').disabled, true);
+});
+
+test('habit bonuses reach totals, date charts and category breakdowns without changing task counts', () => {
+  const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  const source = name => {
+    const match = app.match(new RegExp(`^(?:async )?function ${name}\\([^\\n]*`, 'm'));
+    assert.ok(match, name);
+    return match[0].endsWith('}') ? match[0] : app.slice(match.index, app.indexOf('\n}', match.index) + 2);
+  };
+  const instant = new Date(2020, 0, 8, 12).getTime();
+  const tasks = [{ id: 'real-task', category: 'glow_up', title: 'Real task', completedAt: instant - 3600000, points: 4 }];
+  const categories = [{ id: 'glow_up' }, { id: 'empire_building' }, { id: 'habit_rewards' }];
+  const context = vm.createContext({
+    Date: class extends Date { constructor(...args) { super(...(args.length ? args : [instant])); } static now() { return instant; } },
+    window: { HabitsLogic: Logic }, log: tasks, habitRewards: [{ date: DATE, basics: true, cp: true }, { date: '2020-01-07', basics: false, cp: true }],
+    targets: { day: 25 }, CATEGORIES: categories, POINT_CATEGORIES: categories, analytics: { period: 'all' },
+  });
+  for (const name of ['pointEntries', 'habitPointsOn', 'startOfDay', 'addDays', 'localDateKey', 'mondayOf', 'getRange', 'pointsInRange',
+    'categoryPointsInRange', 'analyticsLogEntries', 'categoryAnalyticsData', 'categoryPointsAllTime', 'pointsByDOW', 'trendSeries',
+    'analyticsDailyTrendSeries', 'allTimeCategoryDailySeries', 'computeStreaks', 'dailyAccountabilityData']) vm.runInContext(source(name), context);
+  assert.equal(context.pointsInRange('day'), 6.25);
+  assert.equal(context.pointsInRange('week'), 7.25);
+  assert.equal(context.habitPointsOn(DATE), 2.25);
+  assert.equal(context.categoryAnalyticsData().taskCounts.empire_building, 0);
+  assert.equal(context.categoryAnalyticsData().taskCounts.glow_up, 1);
+  assert.equal(context.categoryPointsAllTime().habit_rewards, 1.25);
+  assert.equal(context.categoryPointsAllTime().empire_building, 2);
+  assert.deepEqual(Array.from(context.analyticsDailyTrendSeries().data), [1, 6.25]);
+  assert.deepEqual(Array.from(context.allTimeCategoryDailySeries('habit_rewards').data), [0, 1.25]);
+  assert.equal(context.dailyAccountabilityData().days.at(-1).taskCount, 1);
+  assert.equal(context.dailyAccountabilityData().days[0].taskCount, 0);
+  assert.equal(context.computeStreaks().current, 2);
+  assert.equal(context.pointsByDOW().reduce((a, b) => a + b, 0), 7.25);
+  assert.equal(tasks.length, 1); assert.equal(tasks[0].source, undefined);
+  assert.equal(context.pointEntries().filter(entry => entry.source === 'habit').length, 3);
+  const ids = context.pointEntries().map(entry => entry.id);
+  assert.deepEqual(context.pointEntries().map(entry => entry.id), ids, 'stable bonus IDs on rerenders');
 });
