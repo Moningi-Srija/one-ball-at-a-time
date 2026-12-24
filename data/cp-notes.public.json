@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-24T10:55:12.699Z",
+  "generatedAt": "2026-12-24T10:57:14.068Z",
   "notes": [
     {
       "id": "DP037",
@@ -3947,6 +3947,72 @@
       ],
       "code": null,
       "language": null,
+      "sourceUrl": "https://leetcode.com/problems/check-if-an-original-string-exists-given-two-encoded-strings/"
+    },
+    {
+      "id": "cpp-character-predicate-helpers",
+      "title": "Give repeated character checks a helper name",
+      "takeaway": "If the same character-range check appears in several branches, give it a name such as isLetter or isEncodingDigit. The transition reads as a rule instead of repeating bounds.",
+      "details": "Name the predicate for exactly what it accepts. LeetCode 2060 allows only '1' through '9' and lowercase English letters, so !isEncodingDigit(c) implies a letter for valid input here. If the input may include spaces or punctuation, check isLetter(c) directly.",
+      "tags": [
+        "cpp",
+        "strings"
+      ],
+      "code": "bool isEncodingDigit(char c) { return '1' <= c && c <= '9'; }\nbool isLetter(char c) { return 'a' <= c && c <= 'z'; }",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/check-if-an-original-string-exists-given-two-encoded-strings/"
+    },
+    {
+      "id": "cpp-reference-to-memo-cell",
+      "title": "Name a memo cell with a C++ reference",
+      "takeaway": "int& cached = dp[i][j][idx] gives the cell another name, not a copy. Read and write cached instead of repeating the whole index expression.",
+      "details": "Without &, int cached copies the value, so assigning to it does not update dp. Keep the table storage stable while the reference is in use; do not resize or replace the relevant vector during recursion.",
+      "tags": [
+        "cpp",
+        "dynamic-programming"
+      ],
+      "code": "int& cached = dp[i][j][diff + OFFSET];\nif (cached != -1) return cached == 1;\n// After computing the Boolean answer for this state:\ncached = answer;\nreturn answer;",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/check-if-an-original-string-exists-given-two-encoded-strings/"
+    },
+    {
+      "id": "dp-cache-failed-search-states",
+      "title": "Cache failed search states too",
+      "takeaway": "In a yes/no search, a state that tried every move and failed has an answer worth caching. Save true on the first successful branch, but save false only after all valid branches fail.",
+      "details": "In the encoded-string DFS, the first split might fail and the next split might work. A failed child does not make the current state false. But if all children fail and the current state stays uncomputed, another path can repeat the whole search.",
+      "tags": [
+        "dynamic-programming",
+        "recursion"
+      ],
+      "code": "for (const auto& next : choices) {\n    if (solve(next)) {\n        cached = 1;\n        return true;\n    }\n}\ncached = 0;\nreturn false;",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/check-if-an-original-string-exists-given-two-encoded-strings/"
+    },
+    {
+      "id": "recursion-parse-one-digit-token",
+      "title": "Parse one number now; let recursion split the rest",
+      "takeaway": "For an ambiguous digit run, grow the first number one digit at a time. Recurse after each possible endpoint; each child handles whatever digits remain.",
+      "details": "From 123, one call tries 1, 12 and 123. Choosing 1 leaves 23, which can split again. Check that every new character is a digit, not just the first. Reading 12 advances the encoded pointer by two characters but adds twelve positions to that side. The snippet uses LeetCode 2060's three-digit limit and subtracts because it is reading the second side.",
+      "tags": [
+        "recursion",
+        "strings"
+      ],
+      "code": "int value = 0;\nfor (int k = j; k < n && isEncodingDigit(s2[k]); ++k) {\n    value = value * 10 + (s2[k] - '0');\n    if (dfs(i, k + 1, diff - value)) return true;\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/check-if-an-original-string-exists-given-two-encoded-strings/"
+    },
+    {
+      "id": "dp-exhausted-input-pending-work",
+      "title": "One exhausted input can still have pending work",
+      "takeaway": "When a state tracks unread input and pending work separately, exhausting one input is not necessarily a base case. Check whether another move can still settle the pending work.",
+      "details": "For \"1\" versus \"a\", the first string is finished after reading 1, but it still has one wildcard to match. With next-unread indices start at (0,0,0); m and n mean past the final characters. In LeetCode 2060, both inputs must be exhausted and the gap must be zero. Otherwise guard each read independently and let the legal transitions decide.",
+      "tags": [
+        "dynamic-programming",
+        "state-design",
+        "strings"
+      ],
+      "code": "if (i == m && j == n) return diff == 0;\n// Before reading a[i] check i < m; before b[j] check j < n.",
+      "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/check-if-an-original-string-exists-given-two-encoded-strings/"
     }
   ]
