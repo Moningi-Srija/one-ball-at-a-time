@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-24T12:43:42.125Z",
+  "generatedAt": "2026-12-24T15:49:45.683Z",
   "notes": [
     {
       "id": "DP037",
@@ -4054,6 +4054,19 @@
       ],
       "code": null,
       "language": null,
+      "sourceUrl": null
+    },
+    {
+      "id": "two-pointers-simulate-end-removals",
+      "title": "Simulate end removals with two indices",
+      "takeaway": "If a fixed array only loses elements from its ends, represent what remains with [l, r]. Move the bounds instead of erasing elements or copying the array to a deque.",
+      "details": "For median triplets, sort once. The remaining interval's second-largest value is nums[r-1]. Each round uses one element on the left and two on the right. This replaces an O(n) deque copy with O(1) extra bookkeeping after sorting; it does not replace a deque when inserts or other operations break the interval model.",
+      "tags": [
+        "two-pointers",
+        "space-optimization"
+      ],
+      "code": "// Assume at least three elements remain in the sorted interval.\nans += nums[r - 1];\n++l;\nr -= 2;",
+      "language": "cpp",
       "sourceUrl": null
     }
   ]
