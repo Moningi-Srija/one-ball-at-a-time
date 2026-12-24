@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-24T10:57:14.068Z",
+  "generatedAt": "2026-12-24T11:41:46.516Z",
   "notes": [
     {
       "id": "DP037",
@@ -4014,6 +4014,33 @@
       "code": "if (i == m && j == n) return diff == 0;\n// Before reading a[i] check i < m; before b[j] check j < n.",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/check-if-an-original-string-exists-given-two-encoded-strings/"
+    },
+    {
+      "id": "counting-fix-one-side-symmetry",
+      "title": "Count one orientation by fixing one item’s side",
+      "takeaway": "If swapping two labeled groups leaves the same valid split, fix a distinguished item to one side. Exactly one orientation of each unordered split remains.",
+      "details": "In CSES Two Sets II, place 1 on the left and start the signed-gap DP at (i = 2, diff = +1). The end condition is still a zero gap after processing every item. Taking abs(diff) can merge states, but adding the same cached answer along two paths still counts both. Fixing the side up front also avoids dividing a reduced modular count by 2.",
+      "tags": [
+        "counting",
+        "dynamic-programming",
+        "state-design"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": null
+    },
+    {
+      "id": "balance-dp-prune-unclosable-gap",
+      "title": "Balance DP: skip a gap the remaining values cannot close",
+      "takeaway": "When each remaining nonnegative value x changes a balance by +x or −x, the gap cannot be closed if abs(diff) exceeds the sum of all remaining values.",
+      "details": "This is a necessary condition, not a promise that every smaller gap can be closed. In Two Sets II, the gap is also bounded by the sum already placed. At each row, use the smaller of those two bounds to skip useless states and leave their counts at zero.",
+      "tags": [
+        "dynamic-programming",
+        "state-design"
+      ],
+      "code": "int bound = min(placedSum, remainingSum);\n// Only the differences from -bound through +bound can contribute.",
+      "language": "cpp",
+      "sourceUrl": null
     }
   ]
 }
