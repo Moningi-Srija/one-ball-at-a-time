@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-24T11:41:46.516Z",
+  "generatedAt": "2026-12-24T12:43:42.125Z",
   "notes": [
     {
       "id": "DP037",
@@ -4040,6 +4040,20 @@
       ],
       "code": "int bound = min(placedSum, remainingSum);\n// Only the differences from -bound through +bound can contribute.",
       "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "dp-equal-partition-half-sum",
+      "title": "Equal partition reduces to a subset at half the total",
+      "takeaway": "If every item goes into one of two equal-sum groups, first check the total. An odd total is impossible; for an even total, a subset at total/2 forces its complement to have the same sum.",
+      "details": "Track just the chosen subset sum, not both running group sums. For counting unordered splits, fix an orientation as well: in CSES Two Sets II, count half-sum subsets from 1 through n−1 so n is always in the complement. The existing 0/1 knapsack loop-direction reminder explains why the one-array update runs downward.",
+      "tags": [
+        "dynamic-programming",
+        "state-design",
+        "counting"
+      ],
+      "code": null,
+      "language": null,
       "sourceUrl": null
     }
   ]
