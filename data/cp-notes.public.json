@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T12:44:11.525Z",
+  "generatedAt": "2026-12-25T12:55:00.754Z",
   "notes": [
     {
       "id": "DP037",
@@ -4236,6 +4236,88 @@
       "code": null,
       "language": null,
       "sourceUrl": null
+    },
+    {
+      "id": "bfs-dist-as-visited",
+      "title": "BFS: let dist double as visited",
+      "takeaway": "In unit-cost BFS, −1 can mean unseen because a jump count is never negative. Set dist[j] before pushing j. That one assignment records both the distance and the visit.",
+      "details": "The source is already at distance 0. If a neighbor points back to it, the check skips it. A separate processed[p] can still be useful: it tracks whether a whole group of teleport destinations has been scanned, not whether one index was reached.",
+      "tags": [
+        "graphs",
+        "cpp",
+        "space-optimization"
+      ],
+      "code": "vector<int> dist(n, -1);\nqueue<int> q;\ndist[0] = 0;\nq.push(0);\n\n// Inside BFS, for an in-bounds neighbor j of i:\nif (dist[j] == -1) {\n    dist[j] = dist[i] + 1;\n    q.push(j);\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/minimum-jumps-to-reach-end-via-prime-teleportation/"
+    },
+    {
+      "id": "cpp-loop-adjacent-indices",
+      "title": "C++: one loop for the left and right neighbors",
+      "takeaway": "A range-based for loop can visit a short list of candidates directly. Here j takes i − 1 first, then i + 1, so both moves share the same checks.",
+      "details": "At i = 0 the first candidate is −1. Check the bounds before reading dist[j]. Use a signed index so moving left from zero gives −1.",
+      "tags": [
+        "cpp",
+        "graphs"
+      ],
+      "code": "for (int j : {i - 1, i + 1}) {\n    if (j < 0 || j >= n) continue;\n    if (dist[j] != -1) continue;\n    dist[j] = dist[i] + 1;\n    q.push(j);\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/minimum-jumps-to-reach-end-via-prime-teleportation/"
+    },
+    {
+      "id": "prime-sieve-vs-teleport-multiples",
+      "title": "Start at p² to mark composites, but at p to find every multiple",
+      "takeaway": "The sieve asks which numbers still need crossing out. Teleportation asks which values are divisible by p. Starting at 9 for p = 3 misses 6 and other occurrences of 3.",
+      "details": "You can combine the work: scan p all the way to M, not just √M. For each prime, visit p, 2p, 3p, … and record p as a factor. Only multiples larger than p are composite. For each index j, add j to the group for each recorded prime factor of nums[j].\n\nThis precomputes more data. The alternative is to keep a simple primality table and look up multiples only when BFS reaches a prime for the first time. Either way, the departure value itself must be prime.",
+      "tags": [
+        "math",
+        "graphs",
+        "cpp"
+      ],
+      "code": "// Combined sieve for positive values up to M.\nvector<vector<int>> factors(M + 1);\nfor (int p = 2; p <= M; ++p) {\n    if (!factors[p].empty()) continue; // smaller prime divides p\n    for (int v = p; v <= M; v += p)\n        factors[v].push_back(p);\n}\n// factors[3] = {3}, factors[6] = {2, 3}\n// x >= 2 is prime iff factors[x].front() == x.",
+      "language": "cpp",
+      "sourceUrl": "https://algo.monster/liteproblems/3629"
+    },
+    {
+      "id": "map-values-to-index-lists",
+      "title": "Map a value to every index where it occurs",
+      "takeaway": "If a rule gives you a value but BFS needs positions, build value → list of indices once. Use [] to create a list while building and find() to look up a value without creating a missing list.",
+      "details": "For [3, 6, 7, 6, 12], indices[6] contains 1 and 3. A teleport from 3 can reach both positions. The lookup for 9 should leave the map unchanged. Scanning left to right also keeps each list in index order.",
+      "tags": [
+        "cpp",
+        "graphs"
+      ],
+      "code": "unordered_map<int, vector<int>> indices;\nfor (int i = 0; i < n; ++i)\n    indices[nums[i]].push_back(i);\n\n// For a prime p, scan this group once in BFS.\nfor (int v = p; v <= M; v += p) {\n    auto it = indices.find(v);\n    if (it == indices.end()) continue;\n    for (int j : it->second) {\n        if (dist[j] != -1) continue;\n        dist[j] = dist[i] + 1;\n        q.push(j);\n    }\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/minimum-jumps-to-reach-end-via-prime-teleportation/"
+    },
+    {
+      "id": "dp-graph-three-goals",
+      "title": "Graph or DP? Ask what each state needs first",
+      "takeaway": "Graphs describe states and moves. DP combines answers to smaller states. Both can handle reachability, minimum cost and counting. On a directed acyclic graph (DAG), use both together.",
+      "details": "On a DAG, process each node after its predecessors. For the same incoming edges u → v, change only what you combine: OR to test reachability, min to find cost, sum to count paths. Start the source with true, 0 and 1 respectively.\n\nA cyclic dependency means two unfinished answers wait for each other. With jumps both ways, f(1) may ask for f(2), which asks for f(1) again. Memoization has no finished answer yet. For fewest unit-cost jumps, BFS works. For counting walks of exactly k jumps, add steps remaining to the state: each call reduces k, even if the index repeats.",
+      "tags": [
+        "graphs",
+        "dynamic-programming",
+        "state-design"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": null
+    },
+    {
+      "id": "graph-algorithm-choice-map",
+      "title": "Algorithm map: where can I move, and what am I asked to find?",
+      "takeaway": "Describe a state, a legal move and its cost before naming the algorithm. In Prime Teleportation the state is an index, a move costs one jump, and the goal is the fewest jumps. That points to BFS.",
+      "details": "Trace the graph branch: indices → legal jumps → not necessarily a tree → back-and-forth moves rule out a DAG in general → shortest path → equal costs → BFS. A teleport can be one-way: 3 can teleport to 6, but 6 cannot teleport back.\n\nOther branches: reachability alone → DFS or BFS. Varying nonnegative costs → Dijkstra. A DAG → process in topological order, even for negative edge costs.\n\nCompare CSES Planets Queries I: each planet has one fixed next stop, and k is given. To find where you land after exactly k moves, use binary lifting. The word “teleport” alone doesn’t decide.",
+      "tags": [
+        "graphs",
+        "state-design",
+        "dynamic-programming"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://algo.monster/liteproblems/3629"
     }
   ]
 }
