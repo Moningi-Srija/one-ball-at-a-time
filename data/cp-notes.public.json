@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T11:25:25.926Z",
+  "generatedAt": "2026-12-25T12:25:55.622Z",
   "notes": [
     {
       "id": "DP037",
@@ -4210,6 +4210,19 @@
       "code": "// Python: fmax = lambda x, y: x if x > y else y\n//         best = fmax(best, cl * ct)\n\n// C++: <algorithm>\nlong long best = 0;  // before the loop\n// At each gap, cl = Ls on the left, ct = Ts on the right.\nbest = std::max(best, 1LL * cl * ct);",
       "language": "cpp",
       "sourceUrl": "https://www.youtube.com/watch?v=csYurAQPlPM"
+    },
+    {
+      "id": "sieve-prime-lookup",
+      "title": "Sieve of Eratosthenes: is nums[i] prime?",
+      "takeaway": "For one small number x, try divisors up to √x. For many checks with a manageable maximum M, sieve once up to M. Look up isPrime[nums[i]], not isPrime[i].",
+      "details": "Start with 0 and 1 marked false. For each remaining prime p, cross out its multiples from p². For p = 5, the earlier multiples 10, 15 and 20 were already crossed out by 2 or 3. Start at 25.\n\nWhy stop when p² > M? Every composite up to M has a prime factor at most √M. Building the table takes O(M log log M) time and O(M) space; each lookup takes O(1).\n\nIn Prime Teleportation, check the departure value. A 3 can jump to a 12 on either side. The 12 cannot teleport back because it isn’t prime.",
+      "tags": [
+        "math",
+        "cpp"
+      ],
+      "code": "#include <algorithm>\n#include <vector>\nusing namespace std;\n\nvector<bool> sieve(int M) {  // M >= 0\n    vector<bool> isPrime(M + 1, true);\n    isPrime[0] = false;\n    if (M >= 1) isPrime[1] = false;\n\n    for (long long p = 2; p * p <= M; ++p) {\n        if (!isPrime[p]) continue;\n        for (long long j = p * p; j <= M; j += p)\n            isPrime[j] = false;\n    }\n    return isPrime;\n}\n\n// For a nonempty array of positive integers:\n// int M = *max_element(nums.begin(), nums.end());\n// auto isPrime = sieve(M);\n// if (isPrime[nums[i]]) { /* can teleport */ }",
+      "language": "cpp",
+      "sourceUrl": null
     }
   ]
 }
