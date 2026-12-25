@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T11:10:32.592Z",
+  "generatedAt": "2026-12-25T11:11:53.490Z",
   "notes": [
     {
       "id": "DP037",
@@ -4136,6 +4136,20 @@
         "dynamic-programming"
       ],
       "code": "for (int i = 1; i <= n; ++i) {\n    const char ch = s[i-1];\n    pre[i] = pre[i-1];\n    if (ch == 'L') ++pre[i][1];\n    if (ch == 'C') pre[i][2] += pre[i-1][1];\n    if (ch == 'T') pre[i][3] += pre[i-1][2];\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
+    },
+    {
+      "id": "cpp-bool-multiply",
+      "title": "C++: turn a three-line conditional update into one line",
+      "takeaway": "For integer counts, multiply the extra contribution by a Boolean: true becomes 1 and false becomes 0. Keep the old count either way.",
+      "details": "In the LCT prefix DP, a new C forms one LC pair with each earlier L. With 3 old LC pairs and 2 earlier Ls, a C gives 3 + 2 × 1 = 5. Any other letter gives 3 + 2 × 0 = 3.\n\nMultiplication evaluates both operands. Keep the if when it guards an invalid index or a call that should only run when the condition is true.",
+      "tags": [
+        "cpp",
+        "dynamic-programming",
+        "counting"
+      ],
+      "code": "// Three lines\npre[i][2] = pre[i-1][2];\nif (ch == 'C')\n    pre[i][2] += pre[i-1][1];\n\n// Equivalently, one line\npre[i][2] = pre[i-1][2] + pre[i-1][1] * (ch == 'C');",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
     }
