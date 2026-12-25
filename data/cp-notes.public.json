@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T11:16:51.288Z",
+  "generatedAt": "2026-12-25T11:25:25.926Z",
   "notes": [
     {
       "id": "DP037",
@@ -4197,6 +4197,19 @@
       "code": "#include <string>\n#include <vector>\nusing namespace std;\n\nlong long countWays(const string& s, const string& pattern) {\n    int n = s.size(), m = pattern.size();\n    vector<vector<long long>> pre(n+1, vector<long long>(m+1, 0));\n    pre[0][0] = 1;  // one way to match the empty pattern\n\n    for (int i = 1; i <= n; ++i) {\n        const char ch = s[i-1];\n        pre[i] = pre[i-1];  // skip ch for every length\n\n        for (int len = 1; len <= m; ++len) {\n            if (ch == pattern[len-1])\n                pre[i][len] += pre[i-1][len-1];  // take ch once\n        }\n    }\n    return pre[n][m];\n}\n\n// countWays(\"LLCTT\", \"LCT\")    -> 4\n// countWays(\"HELO\", \"HELLO\")   -> 0\n// countWays(\"HELLLO\", \"HELLO\") -> 3",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
+    },
+    {
+      "id": "cpp-max-integer-helper",
+      "title": "Larry’s Python fmax vs. C++ std::max",
+      "takeaway": "Larry named a two-number Python helper fmax. It returns x if x > y, otherwise y. For integer counts, Python’s max(x, y) and C++’s std::max(x, y) already give the same value.",
+      "details": "In LCT, try inserting C at each gap. Every L on the left can pair with every T on the right. With 2 Ls and 3 Ts, the gain is 6. If the best earlier gain was 8, keep 8.\n\nIn C++, put 1LL first so the product is calculated as long long even if both counts are int. std::fmax is for floating-point comparisons, not needed here.",
+      "tags": [
+        "cpp",
+        "counting"
+      ],
+      "code": "// Python: fmax = lambda x, y: x if x > y else y\n//         best = fmax(best, cl * ct)\n\n// C++: <algorithm>\nlong long best = 0;  // before the loop\n// At each gap, cl = Ls on the left, ct = Ts on the right.\nbest = std::max(best, 1LL * cl * ct);",
+      "language": "cpp",
+      "sourceUrl": "https://www.youtube.com/watch?v=csYurAQPlPM"
     }
   ]
 }
