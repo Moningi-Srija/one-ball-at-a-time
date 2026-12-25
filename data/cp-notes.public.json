@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T11:07:32.916Z",
+  "generatedAt": "2026-12-25T11:10:32.592Z",
   "notes": [
     {
       "id": "DP037",
@@ -4122,6 +4122,20 @@
         "dynamic-programming"
       ],
       "code": "// After the base cases: i > 0 and 1 <= len <= 3\nlong long ans = pre(i-1, len);  // skip\nif (s[i-1] == \"LCT\"[len-1])\n    ans += pre(i-1, len-1);     // take",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
+    },
+    {
+      "id": "cpp-name-current-character",
+      "title": "C++: name the current character instead of repeating s[i-1]",
+      "takeaway": "When several conditions read the same character, write const char ch = s[i-1]; once inside the loop. Then each condition says which letter to check, and you only have to check the index in one place.",
+      "details": "In prefix DP, i is the prefix length, so its last character is s[i-1]. Here ch is a read-only copy for this iteration. This is a readability choice, not a speed trick.",
+      "tags": [
+        "cpp",
+        "strings",
+        "dynamic-programming"
+      ],
+      "code": "for (int i = 1; i <= n; ++i) {\n    const char ch = s[i-1];\n    pre[i] = pre[i-1];\n    if (ch == 'L') ++pre[i][1];\n    if (ch == 'C') pre[i][2] += pre[i-1][1];\n    if (ch == 'T') pre[i][3] += pre[i-1][2];\n}",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
     }
