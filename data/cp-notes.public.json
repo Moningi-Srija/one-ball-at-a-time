@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T12:55:00.754Z",
+  "generatedAt": "2026-12-25T12:57:48.216Z",
   "notes": [
     {
       "id": "DP037",
@@ -4318,6 +4318,20 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://algo.monster/liteproblems/3629"
+    },
+    {
+      "id": "graph-implicit-neighbors",
+      "title": "Before writing adj: can I generate the neighbors?",
+      "takeaway": "Imagine BFS just popped one state. Can I list its legal next moves cheaply from the rules? If yes, generate them on demand (implicit graph). If the input gives individual edges, an adjacency list is often simpler.",
+      "details": "You already did this in grid BFS: try four directions. For prefix reversals, reverse each allowed prefix. Neither needs a list of every edge.\n\nIn Prime Teleportation, n copies of 2 give n(n − 1) directed teleports. Store the n indices once. The first 2 popped by BFS reaches every other 2 in one jump, so scan that group once and mark processed[2]. Generating the same list for every 2 would still take quadratic time.",
+      "tags": [
+        "graphs",
+        "space-optimization",
+        "complexity"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/minimum-jumps-to-reach-end-via-prime-teleportation/"
     }
   ]
 }
