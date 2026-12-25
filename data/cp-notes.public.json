@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T12:57:48.216Z",
+  "generatedAt": "2026-12-25T13:14:36.123Z",
   "notes": [
     {
       "id": "DP037",
@@ -4322,8 +4322,8 @@
     {
       "id": "graph-implicit-neighbors",
       "title": "Before writing adj: can I generate the neighbors?",
-      "takeaway": "Imagine BFS just popped one state. Can I list its legal next moves cheaply from the rules? If yes, generate them on demand (implicit graph). If the input gives individual edges, an adjacency list is often simpler.",
-      "details": "You already did this in grid BFS: try four directions. For prefix reversals, reverse each allowed prefix. Neither needs a list of every edge.\n\nIn Prime Teleportation, n copies of 2 give n(n − 1) directed teleports. Store the n indices once. The first 2 popped by BFS reaches every other 2 in one jump, so scan that group once and mark processed[2]. Generating the same list for every 2 would still take quadratic time.",
+      "takeaway": "Can I efficiently generate my neighbors on demand, or do I actually need to store them?\n\nNot every graph needs an adjacency list. If the rules give you the next states cheaply, generate them as you go (implicit graph). When the input lists individual edges, building adj is often simpler.",
+      "details": "Grid BFS • State: a cell (r, c). Try up, right, down and left. Keep the moves that are open and in bounds.\n\nPrefix reversal sorting • State: the whole array. Reverse each allowed prefix of the current array separately. From [2, 1, 0], lengths 2 and 3 give [1, 2, 0] and [0, 1, 2].\n\nWord Ladder • State: a word. Change one letter at a time and keep words in the dictionary. From hit, hot and hat can be neighbors, but dot needs two changes.\n\nPrime Teleportation • State: an index i. Try i − 1 and i + 1 within bounds. If nums[i] is prime p, also try every other index whose value is a multiple of p.\n\nWhy it matters: n copies of 2 give n(n − 1) directed teleports. Store the n indices once. The first 2 popped by BFS reaches every other 2 in one jump, so scan that group once and mark processed[2]. Repeating the scan for every 2 would still take quadratic time.",
       "tags": [
         "graphs",
         "space-optimization",
