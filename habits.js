@@ -78,7 +78,7 @@
     heading.append(el('p', 'habits-eyebrow', 'DAILY HABITS · THE LITTLE THINGS'));
     const title = el('h2', '', 'A little care. A little momentum.');
     title.id = 'habitsTitle';
-    heading.append(title, el('p', 'habits-subtitle', 'Your four daily habits = +1.25 pts. CP for 2+ hours = +1 pt on its own.'));
+    heading.append(title, el('p', 'habits-subtitle', 'Every habit counts on its own. Walk +1 · CP +1 · Protein, bath & laptop +0.25 each.'));
     const navigation = el('div', 'habits-navigation');
     const todayButton = button('btn ghost small', 'Today', () => selectDay(today()));
     const inputLabel = el('label', 'habits-date-label', 'Check-in date');
@@ -98,6 +98,7 @@
       const icon = el('span', 'habit-icon', habit.icon); icon.setAttribute('aria-hidden', 'true');
       const copy = el('span', 'habit-copy');
       copy.append(el('strong', '', habit.title), el('span', '', habit.detail));
+      copy.append(el('span', 'habit-points', `+${habit.points} ${habit.points === 1 ? 'point' : 'points'}`));
       const tick = el('span', 'habit-check'); tick.setAttribute('aria-hidden', 'true');
       node.setAttribute('aria-label', habit.title);
       if (habit.id === 'cp_sitting') node.classList.add('habit-cp');
@@ -136,7 +137,7 @@
       count.textContent = loaded ? `${total} / ${Logic.HABITS.length}` : `— / ${Logic.HABITS.length}`;
       const earned = Logic.rewardForDay(marks, selectedDate);
       rewardStatus.textContent = loaded
-        ? `${earned.basics ? '✓' : '○'} Daily four: ${earned.basics ? '+1.25' : '0'} pts  ·  ${earned.cp ? '✓' : '○'} CP: ${earned.cp ? '+1' : '0'} pt  ·  ${Logic.rewardPoints(earned)} / 2.25 bonus pts`
+        ? `${Logic.rewardPoints(earned)} / ${Logic.MAX_DAILY_POINTS} bonus pts · Each check-in earns its own points.`
         : 'Bonus points load with your check-ins.';
       encouragement.textContent = !loaded ? 'Your check-ins will appear here.' : total === Logic.HABITS.length ? 'A little care. A little CP momentum. ♡'
         : total ? 'Every little check-in counts.' : 'One small start is enough.';

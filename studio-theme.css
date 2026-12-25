@@ -259,7 +259,7 @@ body { background: linear-gradient(145deg, #fff4fa, #f8f1fc 65%, #fff4f8); backg
   .btn:hover:not(:disabled), .task-card:hover, .countdown-card:hover, .guide-item:hover { transform: none; }
 }
 
-/* Daily habits: a small, self-contained check-in, separate from points/Top 5. */
+/* Daily habits: a small check-in with independent bonuses, separate from Top 5. */
 .daily-habits { margin: 26px 0; padding: 24px; background: #fffdfef0; border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--studio-shadow); }
 .habits-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .habits-eyebrow { color: var(--accent); font: 600 9px/1.5 var(--sans); letter-spacing: .15em; margin-bottom: 5px; }
@@ -284,6 +284,7 @@ body { background: linear-gradient(145deg, #fff4fa, #f8f1fc 65%, #fff4f8); backg
 .habit-copy { grid-column: 1 / -1; grid-row: 2; display: grid; gap: 4px; }
 .habit-copy strong { font-size: 13px; font-weight: 600; line-height: 1.3; }
 .habit-copy > span { font-size: 11px; line-height: 1.4; color: var(--text-dim); }
+.habit-copy > .habit-points { color: var(--accent); font-weight: 600; }
 .habit-check { grid-column: 2; grid-row: 1; display: grid; place-items: center; width: 26px; height: 26px; background: #ffffffbd; border: 1px solid #70537125; border-radius: 50%; font-size: 18px; }
 .habit-card:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--studio-shadow); }
 .habit-card.is-done { border-color: #96638d; }

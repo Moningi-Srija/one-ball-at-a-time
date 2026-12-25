@@ -31,13 +31,13 @@ function createHabitsStore(pool) {
   return {
     async listRewards() {
       const result = await pool.query(`SELECT logged_on::text AS date,
-        COUNT(*) FILTER (WHERE completed AND habit_id IN ('protein', 'bath', 'walk', 'laptop')) = 4 AS basics,
-        BOOL_OR(completed AND habit_id = 'cp_sitting') AS cp
-        FROM habit_checkins GROUP BY logged_on
-        HAVING COUNT(*) FILTER (WHERE completed AND habit_id IN ('protein', 'bath', 'walk', 'laptop')) = 4
-          OR BOOL_OR(completed AND habit_id = 'cp_sitting')
+        ARRAY_AGG(habit_id ORDER BY habit_id) AS "completedHabits"
+        FROM habit_checkins WHERE completed GROUP BY logged_on
         ORDER BY logged_on`);
-      return result.rows.map(row => ({ date: row.date, basics: row.basics, cp: row.cp }));
+      // Keep scoring in the shared logic; the database only reports saved check-ins.
+      const checked = Logic.validateRewards(result.rows);
+      if (!checked.ok) throw new Error(checked.error);
+      return checked.value;
     },
     async listMarks(from, to) {
       const checked = Logic.validateRange(from, to);

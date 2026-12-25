@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Pool } = require('pg');
+const Logic = require('./habits-logic');
 const { initHabitsSchema, createHabitsStore } = require('./habits-store');
 
 // Only opt in on the disposable local test cluster. Never use DATABASE_URL.
@@ -52,18 +53,36 @@ test('PostgreSQL: habits persist across clients, preserve undo and serialize con
     } });
     await assert.rejects(failing.saveMark(date, 'laptop', { ...input, revision: 1 }), /Interrupted/);
     assert.deepEqual((await phone.listMarks(date, date)).find(mark => mark.habitId === 'laptop'), undo);
-    assert.deepEqual(await phone.listRewards(), []);
+    const historyBeforeCP = await phone.listMarks('2020-01-01', date);
+    assert.deepEqual(await phone.listRewards(), Logic.rewardDays(historyBeforeCP));
+    assert.equal(Logic.rewardPoints((await phone.listRewards()).find(reward => reward.date === '2020-01-01')), 1, 'existing walk check-in earns its own point');
+    assert.equal(Logic.rewardPoints((await phone.listRewards()).find(reward => reward.date === '2020-01-07')), 0.25, 'laptop check-in earns points alone');
     await phone.saveMark(date, 'cp_sitting', input);
-    assert.deepEqual(await laptop.listRewards(), [{ date, basics: false, cp: true }]);
+    assert.deepEqual(await laptop.listRewards(), Logic.rewardDays([...historyBeforeCP, { date, habitId: 'cp_sitting', completed: true }]));
     const dayMarks = await laptop.listMarks(date, date);
     for (const habitId of ['protein', 'bath', 'walk', 'laptop']) {
       await laptop.saveMark(date, habitId, { ...input, revision: dayMarks.find(mark => mark.habitId === habitId).revision });
     }
-    assert.deepEqual(await phone.listRewards(), [{ date, basics: true, cp: true }]);
+    const dayReward = async () => (await phone.listRewards()).find(reward => reward.date === date);
+    assert.deepEqual(await dayReward(), { date, completedHabits: ['protein', 'bath', 'walk', 'laptop', 'cp_sitting'] });
+    assert.equal(Logic.rewardPoints(await dayReward()), 2.75);
     await phone.saveMark(date, 'cp_sitting', { ...input, completed: false, revision: 0 });
-    assert.deepEqual(await laptop.listRewards(), [{ date, basics: true, cp: false }]);
+    assert.deepEqual(await dayReward(), { date, completedHabits: ['protein', 'bath', 'walk', 'laptop'] });
+    assert.equal(Logic.rewardPoints(await dayReward()), 1.75);
     await phone.saveMark(date, 'cp_sitting', { ...input, revision: 1 });
-    assert.deepEqual(await laptop.listRewards(), [{ date, basics: true, cp: true }]);
+    assert.equal(Logic.rewardPoints(await dayReward()), 2.75);
+    await phone.saveMark(date, 'walk', { ...input, completed: false, revision: 0 });
+    assert.equal(Logic.rewardPoints(await dayReward()), 1.75, 'undoing walk leaves all other bonuses intact');
+    await phone.saveMark(date, 'walk', { ...input, revision: 1 });
+    await phone.saveMark(date, 'walk', { ...input, revision: 1 });
+    assert.equal(Logic.rewardPoints(await dayReward()), 2.75, 'retick and duplicate retry do not double-award');
+    for (const [i, habitId] of ['protein', 'bath', 'laptop', 'walk', 'cp_sitting'].entries()) {
+      const singleDay = `2019-12-0${i + 1}`;
+      await laptop.saveMark(singleDay, habitId, input);
+      const single = (await phone.listRewards()).find(reward => reward.date === singleDay);
+      assert.deepEqual(single, { date: singleDay, completedHabits: [habitId] });
+      assert.equal(Logic.rewardPoints(single), i < 3 ? 0.25 : 1);
+    }
   } finally {
     await pool.end();
     // Exact schema created by this test in the explicit disposable cluster only.

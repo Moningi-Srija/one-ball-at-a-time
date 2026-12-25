@@ -180,11 +180,11 @@ test('Top 5 projection is bounded, literal and limited to active titles/start ma
 
 test('score widget includes confirmed habit bonuses without inventing completed tasks', () => {
   const { context } = setup();
-  context.habitPointsOn = day => day === '2026-12-12' ? 2.25 : 0;
+  context.habitPointsOn = day => day === '2026-12-12' ? 2.75 : 0;
   const snapshot = plain(context.buildAndroidWidgetSnapshot(new Date(instant), {
     log: [{ title: 'Real task', completedAt: instant, points: 4 }], targets: { day: 25 },
   }));
-  assert.equal(snapshot.today.points, 6.25);
+  assert.equal(snapshot.today.points, 6.75);
   assert.equal(snapshot.today.completedCount, 1);
   assert.doesNotMatch(JSON.stringify(snapshot), /cp_sitting|protein|Real task/);
   context.habitPointsOn = () => 1;
