@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T11:14:51.213Z",
+  "generatedAt": "2026-12-25T11:16:51.288Z",
   "notes": [
     {
       "id": "DP037",
@@ -4180,6 +4180,21 @@
         "debugging"
       ],
       "code": "// Shortest ranges first: bounds the stack, not the table size.\nfor (int i = 1; i <= n; ++i) {\n    for (int len = 1; len <= 3; ++len) pre(i, len);\n    for (int len = 1; len <= 2; ++len) suf(n-i, len);\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
+    },
+    {
+      "id": "dp-copy-row-pattern-count",
+      "title": "Count LCT or HELLO: copy one row to skip every length",
+      "takeaway": "pre[i] = pre[i-1] keeps every match that skips the current character. For take, compare ch with pattern[len-1] and add pre[i-1][len-1]. Change the pattern from LCT to HELLO without changing the loop.",
+      "details": "pre[i][len] counts ways to match the first len letters of the pattern using the first i input characters. Copying the row also carries forward the one way to match the empty pattern.\n\nWhy take from the previous row? One L in HELO cannot fill both Ls in HELLO. With HELLLO, choose any two of the three Ls, giving 3 matches.\n\nThis counts subsequences in the given string, before any insertion. The table uses O(nm) time and space for input length n and pattern length m. Use long long only when all intermediate counts fit.",
+      "tags": [
+        "dynamic-programming",
+        "strings",
+        "counting",
+        "cpp"
+      ],
+      "code": "#include <string>\n#include <vector>\nusing namespace std;\n\nlong long countWays(const string& s, const string& pattern) {\n    int n = s.size(), m = pattern.size();\n    vector<vector<long long>> pre(n+1, vector<long long>(m+1, 0));\n    pre[0][0] = 1;  // one way to match the empty pattern\n\n    for (int i = 1; i <= n; ++i) {\n        const char ch = s[i-1];\n        pre[i] = pre[i-1];  // skip ch for every length\n\n        for (int len = 1; len <= m; ++len) {\n            if (ch == pattern[len-1])\n                pre[i][len] += pre[i-1][len-1];  // take ch once\n        }\n    }\n    return pre[n][m];\n}\n\n// countWays(\"LLCTT\", \"LCT\")    -> 4\n// countWays(\"HELO\", \"HELLO\")   -> 0\n// countWays(\"HELLLO\", \"HELLO\") -> 3",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
     }
