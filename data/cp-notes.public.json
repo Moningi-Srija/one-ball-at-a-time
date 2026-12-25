@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T12:41:28.236Z",
+  "generatedAt": "2026-12-25T12:44:11.525Z",
   "notes": [
     {
       "id": "DP037",
@@ -4227,8 +4227,8 @@
     {
       "id": "dijkstra-negative-edge",
       "title": "Why can one negative edge break Dijkstra?",
-      "takeaway": "With nonnegative edges, extending a path can’t make it cheaper. That’s why Dijkstra can treat the smallest current distance it pops as final. One negative edge can break that guarantee, even without a cycle.",
-      "details": "Suppose the only directed edges are S → T (2), S → B (5) and B → T (−4).\n\nAfter processing S, the heap holds T at 2 and B at 5. Dijkstra pops T first. Returning now gives 2, but S → B → T costs 5 − 4 = 1.\n\nThe heap picked the cheapest route known so far. The mistake was assuming that a route starting at 5 couldn’t finish below 2. This graph has no cycle at all.",
+      "takeaway": "Ruling out negative cycles isn’t enough for Dijkstra. Even one negative edge in a graph with no cycles can make a later route cheaper than a distance you already treated as final.",
+      "details": "Suppose the only directed edges are S → T (2), S → B (5) and B → T (−4).\n\nAfter processing S, the heap holds T at 2 and B at 5. Dijkstra pops T first. Returning now gives 2, but S → B → T costs 5 − 4 = 1.\n\nThe heap picked the cheapest route known so far. The mistake was assuming that a route starting at 5 couldn’t finish below 2. With nonnegative weights, extending a path can never lower its cost.\n\nA negative cycle is a different problem: if you can reach it from S and then reach T, you can loop as often as you like to keep lowering the cost. Here the shortest distance exists (1); Dijkstra just stopped too early.",
       "tags": [
         "graphs",
         "debugging"
