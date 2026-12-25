@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-24T15:52:51.887Z",
+  "generatedAt": "2026-12-25T09:23:14.512Z",
   "notes": [
     {
       "id": "DP037",
@@ -4067,6 +4067,20 @@
       ],
       "code": null,
       "language": null,
+      "sourceUrl": null
+    },
+    {
+      "id": "dp-exclusive-choices-one-dimension",
+      "title": "Do I need 5D DP? One index can hold four choices",
+      "takeaway": "Before adding a flag for each option, ask: can two of them be true at once? With at most one insertion, none, L, C and T are four values of one DP index. So dp[i][len][choice] is 3D, not 5D.",
+      "details": "Three flags for L, C and T give eight combinations, but only four are legal. For example, usedL and usedC cannot both be true. One index captures which letter was inserted. It does not capture where: inserting C into LTL can give LCTL or LTLC, with different subsequence counts. Check that the state still tells you enough for the next transition.",
+      "tags": [
+        "dynamic-programming",
+        "state-design",
+        "strings"
+      ],
+      "code": "// Instead of dp[i][len][usedL][usedC][usedT]\n// use dp[i][len][choice] with one of these values:\nenum Choice { NONE = 0, INSERT_L = 1, INSERT_C = 2, INSERT_T = 3 };",
+      "language": "cpp",
       "sourceUrl": null
     }
   ]
