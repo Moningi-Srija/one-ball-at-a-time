@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T09:30:30.275Z",
+  "generatedAt": "2026-12-25T11:07:32.916Z",
   "notes": [
     {
       "id": "DP037",
@@ -4108,6 +4108,20 @@
         "prefix-sums"
       ],
       "code": "// At gap i: count L in [0, i) and T in [i, n).\nlong long original = 0, bestC = 0;\nfor (int i = 0; i <= n; ++i) {\n    long long ways = 1LL * preL[i] * sufT[i];\n    if (i < n && s[i] == 'C') original += ways;\n    bestC = max(bestC, ways);\n}\n// ct and lc count ordered pairs in the original string (long long).\nreturn original + max({ct, bestC, lc});",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
+    },
+    {
+      "id": "cpp-index-string-literal",
+      "title": "C++: use \"LCT\"[len-1] to pick the next character",
+      "takeaway": "You can index a C++ string literal directly. For len = 1, 2, 3, \"LCT\"[len-1] gives 'L', 'C', 'T'. One lookup replaces three if statements.",
+      "details": "For len = 2, the target is LC, so the last character you need is \"LCT\"[1], which is 'C'. Each earlier L can pair with this C. Handle len = 0 before indexing, and only use lengths 1 through 3 for this pattern.",
+      "tags": [
+        "cpp",
+        "strings",
+        "dynamic-programming"
+      ],
+      "code": "// After the base cases: i > 0 and 1 <= len <= 3\nlong long ans = pre(i-1, len);  // skip\nif (s[i-1] == \"LCT\"[len-1])\n    ans += pre(i-1, len-1);     // take",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
     }
