@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T13:14:36.123Z",
+  "generatedAt": "2026-12-25T18:40:55.434Z",
   "notes": [
     {
       "id": "DP037",
@@ -3522,8 +3522,8 @@
     {
       "id": "binary-lifting-two-half-jumps",
       "title": "Binary lifting: make a long jump from two half jumps",
-      "takeaway": "Use this when each state has one fixed next state and queries ask where k steps land. up[b][v] is the destination from v after 2^b steps. To build it, take two jumps of size 2^(b−1), the second from where the first landed.",
-      "details": "v is the starting node for that lookup, not its answer. Row 0 stores one step because 2⁰ = 1. Planets Queries I: each planet has one outgoing teleporter, so cycles are fine. A tree parent works the same way. In a query, k % 2 reads the lowest remaining bit; integer k / 2 removes that bit. For 13 (1101 in binary) take jumps of 1, 4 and 8 in sequence, always from the current node. For k = 0, stay where you started. Size the table for the largest query k, not just the number of nodes.",
+      "takeaway": "In Planets Queries I, 2^(b−1) + 2^(b−1) = 2^b. To find where 8 steps land, use the 4-step row twice. Start the second jump where the first one landed.",
+      "details": "up[b][v] tells you where 2^b steps from planet v land. Row 0 stores one step. For b ≥ 1, the previous row already knows both halves: halfway = up[b−1][v], then up[b][v] = up[b−1][halfway]. Add the step counts, not the planet numbers.\n\nOn the cycle 1 → 2 → 3 → 4 → 5 → 1, four steps from 1 land on 5. Four more from 5 land on 4. So up[3][1] = 4. This works whenever each state has one fixed successor, including a tree parent.\n\nTo answer a query, k % 2 reads the lowest remaining bit and integer k / 2 drops it. For 13 (1101 in binary), take 1, 4 and 8 steps from the current planet. For k = 0, stay put. Size the table for the largest k, not the number of planets.",
       "tags": [
         "graphs",
         "trees",
