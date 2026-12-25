@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T09:23:14.512Z",
+  "generatedAt": "2026-12-25T09:30:30.275Z",
   "notes": [
     {
       "id": "DP037",
@@ -4082,6 +4082,34 @@
       "code": "// Instead of dp[i][len][usedL][usedC][usedT]\n// use dp[i][len][choice] with one of these values:\nenum Choice { NONE = 0, INSERT_L = 1, INSERT_C = 2, INSERT_T = 3 };",
       "language": "cpp",
       "sourceUrl": null
+    },
+    {
+      "id": "lct-insert-extremes",
+      "title": "LCT: why put L first and T last?",
+      "takeaway": "Ask: if I slide the inserted letter toward an end, can I lose a match? Moving L left keeps every CT pair it could use. Moving T right keeps every LC pair. Only C needs both sides, so try every gap for C.",
+      "details": "In CTCT, inserting L in the middle (CT | CT) adds one LCT. Putting L first adds three: the first C can use either T, and the second C can use the last T. The leftmost gap is always optimal for L, though other gaps can tie. For C, moving right can gain an L but lose a T. At each gap multiply the number of Ls on its left by the number of Ts on its right.",
+      "tags": [
+        "greedy",
+        "strings",
+        "counting"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
+    },
+    {
+      "id": "subsequence-insert-gain",
+      "title": "LCT: sum the existing matches, take the best insertion",
+      "takeaway": "Insertion preserves the order of all old characters, so every old subsequence survives. Count the originals once. Every new match must use the inserted character, so add only the largest gain from one edit.",
+      "details": "For LCT, each existing C contributes (Ls before it) × (Ts after it). Sum these products because each triple has exactly one middle index. For a new C, take the maximum such product over gaps because only one gap can be chosen. Compare that gain with the number of CT pairs for a new L and LC pairs for a new T.\n\nIn LLCTT, the existing C gives 2 × 2 = 4 matches. The gains for L, C and T are 2, 4 and 2. The answer is 4 + max(2, 4, 2) = 8.",
+      "tags": [
+        "counting",
+        "strings",
+        "prefix-sums"
+      ],
+      "code": "// At gap i: count L in [0, i) and T in [i, n).\nlong long original = 0, bestC = 0;\nfor (int i = 0; i <= n; ++i) {\n    long long ways = 1LL * preL[i] * sufT[i];\n    if (i < n && s[i] == 'C') original += ways;\n    bestC = max(bestC, ways);\n}\n// ct and lc count ordered pairs in the original string (long long).\nreturn original + max({ct, bestC, lc});",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
     }
   ]
 }
