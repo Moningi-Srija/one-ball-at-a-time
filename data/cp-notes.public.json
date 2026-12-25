@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T12:25:55.622Z",
+  "generatedAt": "2026-12-25T12:41:28.236Z",
   "notes": [
     {
       "id": "DP037",
@@ -4222,6 +4222,19 @@
       ],
       "code": "#include <algorithm>\n#include <vector>\nusing namespace std;\n\nvector<bool> sieve(int M) {  // M >= 0\n    vector<bool> isPrime(M + 1, true);\n    isPrime[0] = false;\n    if (M >= 1) isPrime[1] = false;\n\n    for (long long p = 2; p * p <= M; ++p) {\n        if (!isPrime[p]) continue;\n        for (long long j = p * p; j <= M; j += p)\n            isPrime[j] = false;\n    }\n    return isPrime;\n}\n\n// For a nonempty array of positive integers:\n// int M = *max_element(nums.begin(), nums.end());\n// auto isPrime = sieve(M);\n// if (isPrime[nums[i]]) { /* can teleport */ }",
       "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "dijkstra-negative-edge",
+      "title": "Why can one negative edge break Dijkstra?",
+      "takeaway": "With nonnegative edges, extending a path can’t make it cheaper. That’s why Dijkstra can treat the smallest current distance it pops as final. One negative edge can break that guarantee, even without a cycle.",
+      "details": "Suppose the only directed edges are S → T (2), S → B (5) and B → T (−4).\n\nAfter processing S, the heap holds T at 2 and B at 5. Dijkstra pops T first. Returning now gives 2, but S → B → T costs 5 − 4 = 1.\n\nThe heap picked the cheapest route known so far. The mistake was assuming that a route starting at 5 couldn’t finish below 2. This graph has no cycle at all.",
+      "tags": [
+        "graphs",
+        "debugging"
+      ],
+      "code": null,
+      "language": null,
       "sourceUrl": null
     }
   ]
