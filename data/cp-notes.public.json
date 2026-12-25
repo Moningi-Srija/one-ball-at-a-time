@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T11:11:53.490Z",
+  "generatedAt": "2026-12-25T11:13:26.589Z",
   "notes": [
     {
       "id": "DP037",
@@ -4150,6 +4150,21 @@
         "counting"
       ],
       "code": "// Three lines\npre[i][2] = pre[i-1][2];\nif (ch == 'C')\n    pre[i][2] += pre[i-1][1];\n\n// Equivalently, one line\npre[i][2] = pre[i-1][2] + pre[i-1][1] * (ch == 'C');",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
+    },
+    {
+      "id": "suffix-count-running-total",
+      "title": "Replace a suffix count array with one running counter",
+      "takeaway": "Right count = total count − count already passed. Count all Ts once, then subtract one each time you cross a T going forward. You get the suffix count at every gap with O(1) extra space.",
+      "details": "In LCT, the backward pass that counts CT pairs already leaves rightT equal to the total number of Ts. Reuse it in the forward pass. At L | TT, both Ts are still on the right, so inserting C adds 1 × 2 = 2 matches. Only after scoring that gap do you cross the first T and decrement rightT. Now LT | T adds 1 × 1 = 1.",
+      "tags": [
+        "space-optimization",
+        "counting",
+        "strings",
+        "prefix-sums"
+      ],
+      "code": "// Reuse rightT from the CT pass, or initialize it like this:\nlong long rightT = count(s.begin(), s.end(), 'T');\nlong long leftL = 0, bestC = 0;\n\nfor (char ch : s) {\n    // Score the gap BEFORE ch.\n    bestC = max(bestC, leftL * rightT);\n    if (ch == 'T') --rightT;\n    if (ch == 'L') ++leftL;\n}",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
     }
