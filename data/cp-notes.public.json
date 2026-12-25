@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T11:13:26.589Z",
+  "generatedAt": "2026-12-25T11:14:51.213Z",
   "notes": [
     {
       "id": "DP037",
@@ -4165,6 +4165,21 @@
         "prefix-sums"
       ],
       "code": "// Reuse rightT from the CT pass, or initialize it like this:\nlong long rightT = count(s.begin(), s.end(), 'T');\nlong long leftL = 0, bestC = 0;\n\nfor (char ch : s) {\n    // Score the gap BEFORE ch.\n    bestC = max(bestC, leftL * rightT);\n    if (ch == 'T') --rightT;\n    if (ch == 'L') ++leftL;\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
+    },
+    {
+      "id": "dp-memo-small-ranges-first",
+      "title": "DP memory: shorter calls or fewer stored states?",
+      "takeaway": "If a memoized call goes too deep, request shorter ranges first so each call finds its dependencies cached. If the DP table itself exceeds the memory limit (MLE), changing call order won’t shrink it. Keep only what the next step needs.",
+      "details": "In LCT, pre(i, len) reads row i−1, and suf(i, len) reads row i+1. The loops below start at the shortest ranges. By the time pre(5, 3) asks for pre(4, 3), the answer is ready. This keeps the call depth constant but still fills O(n) table entries. The final answer does not directly read every entry.\n\nTo cut table memory instead, use the five counters L, LC, LCT, rightT and bestGain. For example, rightT starts at the total number of Ts and decreases as you cross each T. The two scans still visit every position, but use O(1) extra space.",
+      "tags": [
+        "dynamic-programming",
+        "recursion",
+        "space-optimization",
+        "debugging"
+      ],
+      "code": "// Shortest ranges first: bounds the stack, not the table size.\nfor (int i = 1; i <= n; ++i) {\n    for (int len = 1; len <= 3; ++len) pre(i, len);\n    for (int len = 1; len <= 2; ++len) suf(n-i, len);\n}",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/maximum-number-of-subsequences-after-one-inserting/"
     }
