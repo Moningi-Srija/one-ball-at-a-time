@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { MAX_NOTES, MAX_TEXT_LENGTH, defaultReminders, validateReminders, featuredNote, randomNote } = require('./notes-logic');
+const { MAX_TEXT_LENGTH, defaultReminders, validateReminders, featuredNote, randomNote } = require('./notes-logic');
 
 const createdAt = Date.UTC(2026, 9, 26, 12);
 
@@ -54,7 +54,6 @@ test('rejects invalid state revisions, collections, and unknown fields', () => {
     null, [], {}, state({ revision: -1 }), state({ revision: '0' }),
     state({ revision: Number.MAX_SAFE_INTEGER }), state({ notes: null }),
     state({ extra: true }),
-    state({ notes: Array.from({ length: MAX_NOTES + 1 }, (_, index) => note({ id: `note-${index}` })) }),
   ]) assert.equal(validateReminders(candidate).ok, false);
 });
 
@@ -70,12 +69,25 @@ test('rejects unsafe or duplicate ids and invalid note contents', () => {
 });
 
 test('accepts every paper color and boundary-sized notes', () => {
-  const notes = Array.from({ length: MAX_NOTES }, (_, index) => note({
+  const notes = Array.from({ length: 31 }, (_, index) => note({
     id: `note-${index}`,
     text: 'x'.repeat(MAX_TEXT_LENGTH),
     color: ['pink', 'butter', 'lilac'][index % 3],
   }));
   assert.equal(validateReminders(state({ notes })).ok, true);
+});
+
+test('journals beyond 30 notes validate without truncation and every note joins rotation', () => {
+  for (const count of [31, 100, 1000]) {
+    const notes = Array.from({ length: count }, (_, index) => note({ id: `note-${index}`, text: `Life lesson ${index}` }));
+    const original = state({ revision: 12, notes });
+    assert.deepEqual(validateReminders(original), { ok: true, value: original });
+    const seen = new Set();
+    for (let day = 0; day < count; day++) {
+      seen.add(featuredNote(notes, new Date(createdAt + day * 86400000).toISOString().slice(0, 10)).id);
+    }
+    assert.equal(seen.size, count);
+  }
 });
 
 test('features the same note for a date and rotates through every note across days', () => {

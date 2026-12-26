@@ -55,8 +55,8 @@ app.disable('x-powered-by');
 app.enable('strict routing');
 const standardJsonParser = express.json({ limit: '100kb' });
 app.use((req, res, next) => {
-  // The authenticated calendar route installs its larger parser after access is checked.
-  if (['/api/goal-calendar', '/api/day-plan', '/api/cp-progress/import'].includes(req.path)) return next();
+  // Collection routes install their larger parsers only after access is checked.
+  if (['/api/goal-calendar', '/api/day-plan', '/api/cp-progress/import', '/api/reminders'].includes(req.path)) return next();
   return standardJsonParser(req, res, next);
 });
 app.set('trust proxy', trustProxy);
@@ -223,7 +223,9 @@ app.put('/api/slot-settings', requireAuth, async (req, res) => {
   }
 });
 
-app.put('/api/reminders', requireAuth, async (req, res) => {
+// Notes have no fixed count cap. Keep a bounded request size for this full-list
+// save, without raising the limit for unrelated APIs or unauthenticated requests.
+app.put('/api/reminders', requireAuth, express.json({ limit: '5mb' }), async (req, res) => {
   const result = validateReminders(req.body);
   if (!result.ok) {
     return res.status(400).json({
@@ -246,6 +248,12 @@ app.put('/api/reminders', requireAuth, async (req, res) => {
     console.error(error);
     return res.status(500).json({ error: 'failed_to_save_reminders' });
   }
+}, (error, req, res, next) => {
+  if (error.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'reminders_payload_too_large',
+      message: 'This journal is too large to save in one request. Your saved notes are unchanged; keep your draft and ask for help expanding storage.' });
+  }
+  return next(error);
 });
 
 app.put(

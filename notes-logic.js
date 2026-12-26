@@ -3,7 +3,6 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NotesToSelf = api;
 })(typeof window !== 'undefined' ? window : null, function createNotesLogic() {
-  const MAX_NOTES = 30;
   const MAX_TEXT_LENGTH = 1000;
   const MAX_ID_LENGTH = 100;
   const MAX_EPOCH_MS = 8_640_000_000_000_000;
@@ -48,8 +47,8 @@
     if (!Number.isSafeInteger(payload.revision) || payload.revision < 0 || payload.revision === Number.MAX_SAFE_INTEGER) {
       return invalid('revision', 'Notes revision must be a nonnegative safe integer that can be advanced.');
     }
-    if (!Array.isArray(payload.notes) || payload.notes.length > MAX_NOTES) {
-      return invalid('notes', `Keep up to ${MAX_NOTES} notes to self.`);
+    if (!Array.isArray(payload.notes)) {
+      return invalid('notes', 'Notes to self must be a list.');
     }
 
     const ids = new Set();
@@ -103,5 +102,5 @@
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  return { MAX_NOTES, MAX_TEXT_LENGTH, COLORS, defaultReminders, validateReminders, featuredNote, randomNote };
+  return { MAX_TEXT_LENGTH, COLORS, defaultReminders, validateReminders, featuredNote, randomNote };
 });

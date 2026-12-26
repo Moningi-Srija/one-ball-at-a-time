@@ -36,6 +36,23 @@ test('Phil notes keep literal multiline text and IDs, drop metadata and handle e
   assert.equal(Logic.notes({ notes: [{ id: 'a', text: 'x\uD800y' }] }).items[0].text, 'x y');
 });
 
+test('large journals rotate a bounded cache compatible with existing phone widgets', () => {
+  for (const count of [31, 75, 1000]) {
+    const notes = Array.from({ length: count }, (_, i) => ({ id: `note-${i}`, text: `Lesson ${i}`, pinned: false }));
+    const original = structuredClone(notes), seen = new Set();
+    for (let offset = 0; offset < Math.ceil(count / 30); offset++) {
+      const date = new Date(2026, 11, 21 + offset, 12), value = Logic.notes({ notes }, date);
+      assert.equal(value.items.length, 30);
+      assert.equal(new Set(value.items.map(note => note.id)).size, 30);
+      assert.deepEqual(value, Logic.notes({ notes }, date));
+      for (const item of value.items) seen.add(item.id);
+      assert.doesNotMatch(JSON.stringify(value), /pinned/);
+    }
+    assert.equal(seen.size, count, 'later notes must not be permanently excluded from the widget');
+    assert.deepEqual(notes, original);
+  }
+});
+
 test('study projection shows only today, unfinished first, with accurate counts and a five-row limit', () => {
   const goals = Array.from({ length: 8 }, (_, i) => ({ title: `Goal ${i}`, date: day, completed: i < 2, id: 'PRIVATE' }));
   goals.push({ title: 'PRIVATE tomorrow', date: '2026-12-22', completed: false });

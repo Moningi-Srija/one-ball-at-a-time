@@ -25,14 +25,21 @@
     return stamp(now, items);
   }
   function notes(reminders, now = new Date()) {
-    if (!Array.isArray(reminders?.notes) || reminders.notes.length > 30) return undefined;
+    if (!Array.isArray(reminders?.notes)) return undefined;
     const seen = new Set(), items = [];
     for (const note of reminders.notes) {
       const id = text(note?.id, 100), value = text(note?.text, 1000, true);
       if (!id || !value || seen.has(id)) return undefined;
       seen.add(id); items.push({ id, text: value });
     }
-    return stamp(now, items);
+    // Existing APKs accept at most 30 offline notes per snapshot. Rotate that
+    // small cache through the whole journal on daily app syncs, not just its
+    // first 30 notes. This is a widget transport limit, never a journal limit.
+    const cacheSize = 30;
+    if (items.length <= cacheSize) return stamp(now, items);
+    const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+    const start = ((day * cacheSize % items.length) + items.length) % items.length;
+    return stamp(now, Array.from({ length: cacheSize }, (_, offset) => items[(start + offset) % items.length]));
   }
   function study(calendar, dateKey, now = new Date()) {
     if (!Array.isArray(calendar?.goals)) return undefined;

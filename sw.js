@@ -1,4 +1,4 @@
-const CACHE_NAME = 'one-ball-shell-v45';
+const CACHE_NAME = 'one-ball-shell-v46';
 const SHELL_FILES = [
   '/offline.html',
   '/style.css',

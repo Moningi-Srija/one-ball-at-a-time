@@ -1806,7 +1806,7 @@ function renderBoardReminder(refresh = false) {
 function syncReminderBusyState() {
   document.querySelectorAll('#remindersSection button, #reminderForm button, #reminderForm input, #reminderForm textarea')
     .forEach(control => { control.disabled = reminderSaving; });
-  document.getElementById('addReminder').disabled = reminderSaving || reminders.notes.length >= 30;
+  document.getElementById('addReminder').disabled = reminderSaving;
   document.getElementById('shuffleReminder').disabled = reminderSaving || reminders.notes.length < 2;
   document.getElementById('remindersSection').setAttribute('aria-busy', String(reminderSaving));
   document.getElementById('saveReminder').textContent = reminderSaving ? 'Saving…' : (editingReminderId ? 'Save lesson' : 'Add to my journal');
@@ -1915,7 +1915,6 @@ function openReminderModal(id = null) {
   if (reminderSaving) return;
   const note = id ? reminders.notes.find(item => item.id === id) : null;
   if (id && !note) return;
-  if (!note && reminders.notes.length >= 30) { showToast('Your journal has 30 lessons. Edit or remove one to make room.'); return; }
   editingReminderId = note?.id || null;
   reminderReturnFocus = document.activeElement;
   document.getElementById('reminderModalTitle').textContent = note ? 'Edit your life lesson' : 'Add a life lesson';
