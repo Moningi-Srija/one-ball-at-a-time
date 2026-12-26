@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T17:52:03.943Z",
+  "generatedAt": "2026-12-26T17:58:21.021Z",
   "notes": [
     {
       "id": "DP037",
@@ -4345,6 +4345,20 @@
       ],
       "code": null,
       "language": null,
+      "sourceUrl": null
+    },
+    {
+      "id": "prefix-sum-xor-cancellation",
+      "title": "Why can I undo addition and XOR, but not min or max?",
+      "takeaway": "If I know the result and one input, can I recover the other input uniquely? Undo addition by subtracting. XOR is self-inverse: (a ^ b) ^ b = a. Min, max, AND and OR can lose information.",
+      "details": "This is the test for cancellation. If two different inputs give the same result with the same b, there is no unique inverse. For example, max(3, 7) and max(5, 7) both give 7. At the bit level, AND with 0 hides the input bit, as does OR with 1.\n\nFor a range query, cancel the shared prefix. Subtract it for sums or XOR it again for XORs. Why not prefix maxima? [7, 3] and [7, 5] both have running maxima [7, 7], but the maximum of the last element alone is 3 in one array and 5 in the other.",
+      "tags": [
+        "math",
+        "bit-manipulation",
+        "prefix-sums"
+      ],
+      "code": "// Each prefix stores the first i elements; both start at 0.\n// Query the inclusive, zero-based range [l, r].\nlong long rangeSum = prefSum[r + 1] - prefSum[l];\nint rangeXor = prefXor[r + 1] ^ prefXor[l];",
+      "language": "cpp",
       "sourceUrl": null
     }
   ]
