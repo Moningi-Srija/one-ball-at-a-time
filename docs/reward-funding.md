@@ -14,6 +14,14 @@ The shared pure functions in `reward-goals-logic.js` power both the browser demo
 - **Fractional points:** integer hundredths conserve points. The last hundredth rotates, so a 0.25-point split may read 0.09 / 0.08 / 0.08, with the next rounding remainder going to another goal.
 - **No offline progress loss:** the next Rewards load reconciles saved work; create/edit/claim/remove also reconcile before changing membership or capacity.
 
+## Point transfers
+
+Choose **Transfer points** on a reward with available points. The dialog lets you choose the source and destination, enter a positive amount with up to two decimal places, and check both resulting balances before saving. Only unclaimed rewards can give or receive points. A transfer cannot overdraw the source or take the destination above its target. A fully funded but unclaimed source can give points and resume receiving future equal shares.
+
+`POST /api/reward-goals/transfers` is authenticated. The browser and demo call the shared `validateTransfer` / `transferFunding` logic; PostgreSQL reuses the existing reward advisory-lock transaction. Each request has a stable UUID and both goal revisions. The funding ledger stores the receipt under `transfers`, and both revisions increment atomically with the move. Exact retries return the existing receipt and current balances without applying twice. Stale competing requests fail rather than overwrite another device. No task, habit, expense, or daily-score record is written.
+
+Transferred points keep their original task/habit source: the existing allocation portions change owner, and the task/habit/carry breakdown moves with them. Later source corrections therefore follow the points, including through chained transfers. Legacy carry-over is grouped by original allocation before its first transfer; each original bucket is rounded once during corrections, so subdividing it cannot manufacture hundredths. Claimed receipts remain frozen under the existing rules, and undoing a claim reveals the corrected balance. Historical transfer receipts are retained for idempotency even after a goal is removed.
+
 ## Local preview migration
 
 The earlier local preview credited the same points to every goal. Its first upgrade keeps those existing balances as labelled carry-over, rather than silently dividing or resetting them. Their original source links are retained so deletions and unticks still correct them. The new split applies only to points added after migration. Existing claimed receipts, goal IDs, creation dates and revisions are preserved. The demo retains `one-ball-reward-goals-demo-v1` and adds a `funding` field; no storage is cleared.
@@ -28,4 +36,4 @@ The authenticated `PATCH /api/reward-goals/order` accepts the complete `ids` ord
 
 ## Checks
 
-`node --test reward-goals.test.js` covers split conservation, completion overflow, fractional fairness, membership/target changes, corrections, migration and browser persistence. `CP_TEST_PG_SOCKET=<isolated test socket> node --test reward-goals-db.test.js` covers concurrent devices, idempotent creates, stale revisions, claims, deletion and new-goal isolation on disposable PostgreSQL data.
+`node --test reward-goals.test.js reward-transfers.test.js` covers split conservation, completion overflow, fractional fairness, membership/target changes, corrections, migration, transfers, retries and browser persistence. `CP_TEST_PG_SOCKET=<isolated test socket> node --test reward-goals-db.test.js` covers concurrent devices, idempotent creates/transfers, stale revisions, claims, deletion and new-goal isolation on disposable PostgreSQL data.

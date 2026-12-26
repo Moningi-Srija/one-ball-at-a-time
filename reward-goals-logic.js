@@ -3,13 +3,24 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.RewardGoalsLogic = api;
 })(typeof window !== 'undefined' ? window : null, function (Habits) {
-  const SHAPES = Object.freeze({ clock: 'Alarm clock', cake: 'Lava cake', sports_bra: 'Racerback sports bra', gift: 'Gift', book: 'Book', headphones: 'Headphones', trip: 'Little getaway' });
+  const SHAPES = Object.freeze({ clock: 'Alarm clock', cake: 'Lava cake', sports_bra: 'Racerback sports bra', nails: 'Pink pearl nails', gift: 'Gift', book: 'Book', headphones: 'Headphones', trip: 'Little getaway' });
   const COLORS = Object.freeze({ rose: '#d34b83', lavender: '#9066ce', mint: '#389e89', apricot: '#e69451', sky: '#478fca' });
   const MAX_GOALS = 50;
   const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
   const revision = value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER;
   const round = value => Math.round((value + Number.EPSILON) * 100) / 100;
   const invalid = error => ({ ok: false, error });
+  function validateTransfer(payload) {
+    const fields = ['id', 'fromId', 'toId', 'amount', 'fromRevision', 'toRevision'];
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+      || Object.keys(payload).some(key => !fields.includes(key))) return invalid('Invalid transfer details.');
+    if (!['id', 'fromId', 'toId'].every(key => uuid(payload[key]))) return invalid('Choose two rewards to transfer between.');
+    const value = { ...payload, id: payload.id.toLowerCase(), fromId: payload.fromId.toLowerCase(), toId: payload.toId.toLowerCase() };
+    if (value.fromId === value.toId) return invalid('Choose a different reward to receive these points.');
+    if (!revision(value.fromRevision) || !revision(value.toRevision)) return invalid('Refresh your rewards before transferring.');
+    if (!Number.isFinite(value.amount) || value.amount <= 0 || value.amount > 1000000 || round(value.amount) !== value.amount) return invalid('Enter a positive amount with up to two decimal places.');
+    return { ok: true, value };
+  }
   function validateOrder(payload) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)
       || Object.keys(payload).some(key => !['ids', 'previousIds'].includes(key))) return invalid('Invalid reward order.');
@@ -118,19 +129,77 @@
     let left = amount;
     while (left > 0 && source.parts.length) {
       const part = source.parts.at(-1), removed = Math.min(left, part.amount), keep = part.amount - removed;
-      const next = {}, ids = Object.keys(part.allocations);
-      for (const id of ids) next[id] = part.legacy ? Math.round(part.allocations[id] * keep / part.amount)
-        : Math.floor(part.allocations[id] * keep / part.amount);
-      if (!part.legacy && ids.length) {
-        let extra = keep - Object.values(next).reduce((sum, value) => sum + value, 0);
-        ids.sort((a, b) => (part.allocations[b] * keep % part.amount) - (part.allocations[a] * keep % part.amount) || a.localeCompare(b));
-        for (let i = 0; i < extra; i++) next[ids[i]]++;
+      let next;
+      if (part.legacyBuckets) {
+        // Each original legacy balance was a separate copy. Round each original
+        // bucket once, not each new recipient, so transfers cannot create pennies.
+        part.legacyBuckets = part.legacyBuckets.map(bucket => retainedShares(bucket, keep, part.amount,
+          Math.round(Object.values(bucket).reduce((sum, value) => sum + value, 0) * keep / part.amount)));
+        next = {};
+        for (const bucket of part.legacyBuckets) for (const [id, value] of Object.entries(bucket)) next[id] = (next[id] || 0) + value;
+      } else if (part.legacy) {
+        next = Object.fromEntries(Object.entries(part.allocations).map(([id, value]) => [id, Math.round(value * keep / part.amount)]));
+      } else {
+        next = retainedShares(part.allocations, keep, part.amount, keep);
       }
-      for (const id of ids) credit(state, id, source.kind, next[id] - part.allocations[id], part.legacy);
+      for (const id of Object.keys(part.allocations)) credit(state, id, source.kind, next[id] - part.allocations[id], part.legacy);
       if (keep) { part.amount = keep; part.allocations = next; } else source.parts.pop();
       left -= removed;
     }
     if (left) throw new Error('Reward source history is inconsistent. Nothing was saved.');
+  }
+  function retainedShares(allocations, keep, amount, target) {
+    const ids = Object.keys(allocations), next = {};
+    for (const id of ids) next[id] = Math.floor(allocations[id] * keep / amount);
+    if (ids.length) {
+      const extra = target - Object.values(next).reduce((sum, value) => sum + value, 0);
+      ids.sort((a, b) => (allocations[b] * keep % amount) - (allocations[a] * keep % amount) || a.localeCompare(b));
+      for (let i = 0; i < extra; i++) next[ids[i]]++;
+    }
+    return next;
+  }
+  function transferFunding(previous, goals, input, now = new Date()) {
+    const conflict = error => ({ ok: false, status: 409, error });
+    const existing = previous.transfers?.[input.id];
+    if (existing) {
+      if (!sameCreate(input, existing.input)) return conflict('This transfer ID was used for different details. Close and try again.');
+      return { ok: true, value: { funding: previous, transfer: existing, replayed: true } };
+    }
+    const from = goals.find(g => g.id === input.fromId), to = goals.find(g => g.id === input.toId);
+    if (!from || !to) return conflict('A reward was removed. Refresh before transferring.');
+    if (from.revision !== input.fromRevision || to.revision !== input.toRevision) return conflict('A reward changed elsewhere. Close this window and refresh before transferring.');
+    if (from.claimedAt || to.claimedAt) return conflict('Undo the claim before transferring points to or from a collected reward.');
+    const state = JSON.parse(JSON.stringify(previous)), amount = cents(input.amount);
+    if (amount > total(balanceFor(state, from.id))) return conflict('Not enough points in this reward. Refresh to see the latest balance.');
+    if (amount > cents(to.target) - total(balanceFor(state, to.id))) return conflict('That would exceed the receiving reward’s target. Choose a smaller amount.');
+    let left = amount;
+    // Move ownership of source-backed portions, not an unbacked balance offset.
+    // Future task/habit corrections then follow the points to their new reward.
+    for (const source of Object.values(state.sources).reverse()) {
+      for (const part of [...source.parts].reverse()) {
+        const moved = Math.min(left, part.allocations[from.id] || 0);
+        if (!moved) continue;
+        if (part.legacy && !part.legacyBuckets) part.legacyBuckets = Object.entries(part.allocations).map(([id, value]) => ({ [id]: value }));
+        if (part.legacyBuckets) {
+          let remaining = moved;
+          for (const bucket of part.legacyBuckets) {
+            const share = Math.min(remaining, bucket[from.id] || 0);
+            if (!share) continue;
+            bucket[from.id] -= share; bucket[to.id] = (bucket[to.id] || 0) + share; remaining -= share;
+          }
+          if (remaining) throw new Error('Reward transfer history is inconsistent. Nothing was saved.');
+        }
+        part.allocations[from.id] -= moved; part.allocations[to.id] = (part.allocations[to.id] || 0) + moved;
+        credit(state, from.id, source.kind, -moved, part.legacy);
+        credit(state, to.id, source.kind, moved, part.legacy); left -= moved;
+        if (!left) break;
+      }
+      if (!left) break;
+    }
+    if (left) throw new Error('Reward source history is incomplete. Nothing was transferred.');
+    const transfer = { input: { ...input }, fromTitle: from.title, toTitle: to.title, createdAt: now.toISOString() };
+    (state.transfers ||= {})[input.id] = transfer;
+    return { ok: true, value: { funding: state, transfer, replayed: false } };
   }
   function syncFunding(previous, goals, tasks, marks, now = new Date()) {
     const sources = pointSources(tasks, marks, goals, now);
@@ -187,11 +256,12 @@
     if (/clock|alarm|watch/.test(text)) return 'clock';
     if (/cake|choco|dessert|lava/.test(text)) return 'cake';
     if (/racerback|sports?\s*bra/.test(text)) return 'sports_bra';
+    if (/\bnails?\b|\bmanicure\b/.test(text)) return 'nails';
     if (/headphone|earphone|earbud/.test(text)) return 'headphones';
     if (/book|novel|kindle/.test(text)) return 'book';
     if (/trip|travel|holiday|getaway/.test(text)) return 'trip';
     return 'gift';
   }
-  return { SHAPES, COLORS, MAX_GOALS, uuid, round, validate, validateOrder, reorder, startDetails, sameCreate, suggestedShape,
-    emptyFunding, syncFunding, presentFunded };
+  return { SHAPES, COLORS, MAX_GOALS, uuid, round, validate, validateOrder, validateTransfer, reorder, startDetails, sameCreate, suggestedShape,
+    emptyFunding, syncFunding, presentFunded, transferFunding };
 });

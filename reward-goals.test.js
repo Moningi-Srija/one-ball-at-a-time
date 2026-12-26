@@ -90,7 +90,7 @@ test('demo persists goals, safe create retries, revisions, claims and undo witho
   await assert.rejects(request('', 'POST', input()), /quota/); assert.equal(storage.getItem(DEMO_KEY), raw);
 });
 
-test('schema preserves existing data and all seven endpoints authenticate before accessing reward data', async t => {
+test('schema preserves existing data and all eight endpoints authenticate before accessing reward data', async t => {
   const queries = []; await initRewardGoalsSchema({ query: async sql => queries.push(sql) });
   assert.match(queries.join(''), /CREATE TABLE IF NOT EXISTS reward_goals/);
   assert.doesNotMatch(queries.join(''), /DROP (TABLE|COLUMN)|TRUNCATE|DELETE /);
@@ -100,8 +100,9 @@ test('schema preserves existing data and all seven endpoints authenticate before
   const routes = [], auth = () => {};
   const app = Object.fromEntries(['get','post','patch','delete'].map(method => [method, (path, ...handlers) => routes.push({ path, handlers })]));
   const store = { list: async () => [goal()], create: async value => value, edit: async (_id, value) => value,
-    claim: async (_id, value, undo) => ({ ...value, undo: !!undo }), remove: async () => ({ ok: true }), reorder: async () => [goal()] };
-  registerRewardGoalsRoutes(app, auth, store); assert.equal(routes.length, 7);
+    claim: async (_id, value, undo) => ({ ...value, undo: !!undo }), remove: async () => ({ ok: true }), reorder: async () => [goal()],
+    transfer: async () => ({ goals: [goal()] }) };
+  registerRewardGoalsRoutes(app, auth, store); assert.equal(routes.length, 8);
   assert.ok(routes.findIndex(route => route.path === '/api/reward-goals/order') < routes.findIndex(route => route.path === '/api/reward-goals/:id'));
   const response = () => ({ code: 200, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } });
   for (const route of routes) {
@@ -127,7 +128,7 @@ test('browser assets are explicitly served, lifecycle is wired, and task/focus/e
   assert.doesNotMatch(read('reward-goals.js'), /innerHTML|insertAdjacentHTML/);
   assert.match(read('reward-goals.css'), /prefers-reduced-motion/);
   assert.match(read('server.js'), /app\.use\('\/assets', express\.static/);
-  for (const name of ['lava-cake-v1.png', 'digital-clock-v1.png', 'pink-racerback-v1.png']) {
+  for (const name of ['lava-cake-v1.png', 'digital-clock-v1.png', 'pink-racerback-v1.png', 'pink-pearl-nails-v1.png']) {
     const file = `assets/rewards/${name}`;
     assert.equal(fs.readFileSync(path.join(__dirname, file)).subarray(1, 4).toString(), 'PNG');
     assert.ok(read('reward-goals-art.js').includes('/' + file));
@@ -143,7 +144,7 @@ test('reference-inspired figures reveal the object height, keep stable shape IDs
   } };
   const all = node => [node, ...node.children.flatMap(all)];
   const ids = new Set();
-  for (const [shape, expectedY] of [['cake', 105.5], ['clock', 105.425], ['sports_bra', 105]]) {
+  for (const [shape, expectedY] of [['cake', 105.5], ['clock', 105.425], ['sports_bra', 105], ['nails', 105]]) {
     for (const percent of [0, -5, NaN, Infinity, 50, 100, 150]) {
       const tree = all(Art.figure(doc, shape, percent, '#d34b83'));
       const earned = tree.find(node => node.attrs.class === 'rg-image-earned');
@@ -156,7 +157,7 @@ test('reference-inspired figures reveal the object height, keep stable shape IDs
       }
       if (percent >= 100 && Number.isFinite(percent)) assert.equal(earned.attrs['clip-path'], undefined, 'full artwork is revealed at the target');
       for (const node of tree) {
-        if (node.attrs.href) assert.match(node.attrs.href, /^\/assets\/rewards\/(lava-cake|digital-clock|pink-racerback)-v1\.png$/);
+        if (node.attrs.href) assert.match(node.attrs.href, /^\/assets\/rewards\/(lava-cake|digital-clock|pink-racerback|pink-pearl-nails)-v1\.png$/);
         if (node.attrs.id) { assert.ok(!ids.has(node.attrs.id)); ids.add(node.attrs.id); }
       }
     }
@@ -336,4 +337,22 @@ test('display order does not influence future fractional point allocations', () 
   const state = Logic.syncFunding(Logic.emptyFunding(), goals, tasks, [], NOW);
   tasks.push(task('next', 0.01));
   assert.deepEqual(Logic.syncFunding(state, goals, tasks, [], NOW), Logic.syncFunding(state, [...goals].reverse(), tasks, [], NOW));
+});
+
+test('100-point nails reward joins future quarter-point splits without moving existing balances', async () => {
+  assert.equal(Logic.suggestedShape('Pink pearl nails'), 'nails');
+  assert.equal(Logic.suggestedShape('A fresh manicure'), 'nails');
+  const storage = memory(), tasks = [], goals = rewardSet();
+  storage.setItem(DEMO_KEY, JSON.stringify({ goals, funding: Logic.emptyFunding() }));
+  const store = createDemoStore(storage, () => tasks, () => ID, () => NOW);
+  const nailInput = input({ title: 'Pink pearl nails', target: 100, shape: 'nails' });
+  const created = (await store.request('/api/reward-goals', { method: 'POST', body: nailInput })).goal;
+  assert.equal(created.target, 100); assert.equal(created.shape, 'nails'); assert.equal(created.earned, 0);
+  tasks.push(task('quarter-1', 0.25));
+  const first = (await store.request('/api/reward-goals')).goals;
+  assert.deepEqual(first.map(g => g.earned), [0.07, 0.06, 0.06, 0.06]);
+  for (let i = 2; i <= 4; i++) { tasks.push(task(`quarter-${i}`, 0.25)); await store.request('/api/reward-goals'); }
+  const reloaded = createDemoStore(storage, () => tasks, () => ID, () => NOW);
+  assert.deepEqual((await reloaded.request('/api/reward-goals')).goals.map(g => g.earned), [0.25, 0.25, 0.25, 0.25]);
+  assert.deepEqual(tasks.map(t => t.points), [0.25, 0.25, 0.25, 0.25], 'daily task scores remain untouched');
 });

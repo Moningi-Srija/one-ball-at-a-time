@@ -14,7 +14,7 @@ async function initRewardGoalsSchema(client) {
   await client.query(`CREATE TABLE IF NOT EXISTS reward_goals (
     id UUID PRIMARY KEY, title TEXT NOT NULL CHECK (char_length(title) BETWEEN 1 AND 120),
     target NUMERIC(10,2) NOT NULL CHECK (target > 0 AND target <= 1000000),
-    shape TEXT NOT NULL CHECK (shape IN ('clock','cake','sports_bra','gift','book','headphones','trip')),
+    shape TEXT NOT NULL CHECK (shape IN ('clock','cake','sports_bra','nails','gift','book','headphones','trip')),
     color TEXT NOT NULL CHECK (color IN ('rose','lavender','mint','apricot','sky')),
     time_zone TEXT NOT NULL, start_date DATE NOT NULL, baseline_habits JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL, revision BIGINT NOT NULL DEFAULT 0 CHECK (revision BETWEEN 0 AND 9007199254740990),
@@ -23,7 +23,7 @@ async function initRewardGoalsSchema(client) {
   )`);
   await client.query(`ALTER TABLE reward_goals DROP CONSTRAINT IF EXISTS reward_goals_shape_check;
     ALTER TABLE reward_goals ADD CONSTRAINT reward_goals_shape_check
-      CHECK (shape IN ('clock','cake','sports_bra','gift','book','headphones','trip'));
+      CHECK (shape IN ('clock','cake','sports_bra','nails','gift','book','headphones','trip'));
     CREATE TABLE IF NOT EXISTS reward_funding (
       singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
       state JSONB NOT NULL CHECK (jsonb_typeof(state) = 'object')
@@ -82,6 +82,21 @@ function createRewardGoalsStore(pool, now = () => new Date()) {
   return {
     async list() {
       return transaction(context => context.goals.map(goal => present(context, goal)));
+    },
+    async transfer(payload) {
+      const input = checked(Logic.validateTransfer(payload));
+      return transaction(async context => {
+        const result = Logic.transferFunding(context.funding, context.goals, input, context.instant);
+        if (!result.ok) throw new RewardGoalError(result.status, result.error);
+        context.funding = result.value.funding;
+        if (!result.value.replayed) {
+          const updated = await context.client.query(`UPDATE reward_goals SET revision=revision+1
+            WHERE id=ANY($1::uuid[]) RETURNING ${FIELDS}`, [[input.fromId, input.toId]]);
+          const byId = new Map(updated.rows.map(row => { const goal = map(row); return [goal.id, goal]; }));
+          context.goals = context.goals.map(goal => byId.get(goal.id) || goal);
+        }
+        return { goals: context.goals.map(goal => present(context, goal)), transfer: result.value.transfer };
+      });
     },
     async reorder(payload) {
       const input = checked(Logic.validateOrder(payload));

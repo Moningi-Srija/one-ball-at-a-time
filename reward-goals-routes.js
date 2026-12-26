@@ -10,6 +10,7 @@ function registerRewardGoalsRoutes(app, requireAuth, store) {
   };
   app.get('/api/reward-goals', requireAuth, handle(async () => ({ goals: await store.list() })));
   app.post('/api/reward-goals', requireAuth, handle(async req => ({ goal: await store.create(req.body) })));
+  app.post('/api/reward-goals/transfers', requireAuth, handle(req => store.transfer(req.body)));
   app.patch('/api/reward-goals/order', requireAuth, handle(async req => ({ goals: await store.reorder(req.body) })));
   app.patch('/api/reward-goals/:id', requireAuth, handle(async req => ({ goal: await store.edit(req.params.id, req.body) })));
   app.post('/api/reward-goals/:id/claim', requireAuth, handle(async req => ({ goal: await store.claim(req.params.id, req.body) })));

@@ -26,6 +26,7 @@
         { title: 'A really good alarm clock', target: 200, shape: 'clock', color: 'rose' },
         { title: 'Chocolate lava cake', target: 50, shape: 'cake', color: 'apricot' },
         { title: 'Pink racerback sports bra', target: 200, shape: 'sports_bra', color: 'rose' },
+        { title: 'Pink pearl nails', target: 100, shape: 'nails', color: 'rose' },
       ].map(item => ({ ...item, id: uuid(), timeZone: 'UTC', ...Logic.startDetails('UTC', [], weekAgo), revision: 0, claimedAt: null, claimedPoints: null }));
       const state = { goals, funding: Logic.emptyFunding() }; storage.setItem(DEMO_KEY, JSON.stringify(state)); return state;
     }
@@ -34,6 +35,17 @@
         const state = read(), tasks = getTasks(), checkins = marks(), instant = now();
         state.funding = Logic.syncFunding(state.funding, state.goals, tasks, checkins, instant);
         const project = goal => Logic.presentFunded(goal, state.funding);
+        if (path === '/api/reward-goals/transfers' && method === 'POST') {
+          const input = checked(Logic.validateTransfer(body));
+          const result = Logic.transferFunding(state.funding, state.goals, input, instant);
+          if (!result.ok) throw fail(result.status, result.error);
+          state.funding = result.value.funding;
+          if (!result.value.replayed) for (const goal of state.goals) {
+            if (goal.id === input.fromId || goal.id === input.toId) goal.revision++;
+          }
+          storage.setItem(DEMO_KEY, JSON.stringify(state));
+          return { goals: state.goals.map(project), transfer: result.value.transfer };
+        }
         if (path === '/api/reward-goals/order' && method === 'PATCH') {
           const ordered = Logic.reorder(state.goals, checked(Logic.validateOrder(body)));
           if (!ordered.ok) throw fail(409, ordered.error);
@@ -87,6 +99,39 @@
     const el = (tag, cls, text) => { const node = doc.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
     const button = (label, action, cls = 'btn ghost small') => { const node = el('button', cls, label); node.type = 'button'; node.addEventListener('click', action); return node; };
     function closeDialog() { dialog?.remove(); dialog = null; returnFocus?.focus(); returnFocus = null; }
+    function dialogForm(title, description) {
+      returnFocus = doc.activeElement;
+      dialog = el('dialog', 'rg-dialog'); dialog.setAttribute('aria-labelledby', 'rewardEditorTitle');
+      const form = el('form'), heading = el('h2', '', title); heading.id = 'rewardEditorTitle';
+      form.append(heading, el('p', 'rg-intro', description));
+      dialog.addEventListener('cancel', event => { event.preventDefault(); if (!busy) closeDialog(); });
+      return form;
+    }
+    function addField(form, label, input) {
+      const wrap = el('label', 'rg-field', label); wrap.append(input); form.append(wrap); return input;
+    }
+    async function saveDialog(form, formError, action, message) {
+      const token = ++generation, controls = [...form.elements].map(control => [control, control.disabled]);
+      busy = true; formError.textContent = ''; controls.forEach(([control]) => { control.disabled = true; });
+      try {
+        const result = await action();
+        if (!active || token !== generation) return;
+        goals = validateGoals(result.goals); closeDialog(); toast(message);
+      } catch (err) {
+        if (active && token === generation) {
+          formError.textContent = err.message;
+          if (err.status === 401) onUnauthorized();
+          if (err.status === 409) {
+            try {
+              const result = await send('/api/reward-goals');
+              if (active && token === generation) goals = validateGoals(result.goals);
+            } catch { /* Keep the last known data; the error stays visible. */ }
+          }
+        }
+      } finally {
+        if (active && token === generation) { busy = false; controls.forEach(([control, disabled]) => { control.disabled = disabled; }); render(); }
+      }
+    }
     const focusGrip = id => panel.querySelector(`[data-reward-id="${id}"] .rg-grip`)?.focus({ preventScroll: true });
     async function saveOrder(ids, focusId) {
       if (busy || loading || dragging || ids.every((id, index) => id === goals[index]?.id)) return;
@@ -217,6 +262,9 @@
       if (goal.ready && !goal.claimedAt) actions.append(button('Claim reward ✨', () => mutate(goal, 'claim'), 'btn primary'));
       if (goal.claimedAt) actions.append(button('Undo claim', () => mutate(goal, 'unclaim')));
       else actions.append(button('Edit reward', () => edit(goal)));
+      if (!goal.claimedAt && goal.earned > 0 && goals.some(item => item.id !== goal.id && !item.claimedAt && !item.ready)) {
+        actions.append(button('Transfer points', () => transfer(goal)));
+      }
       actions.append(button('Remove', () => {
         if (win.confirm(`Remove “${goal.title}”? Its allocated points won't transfer to other rewards. Your task and habit scores stay untouched.`)) mutate(goal, 'delete');
       }, 'btn ghost small rg-remove'));
@@ -241,7 +289,8 @@
         const picks = el('div', 'rg-actions');
         picks.append(button('Alarm clock · 200 pts', () => edit(null, { title: 'A really good alarm clock', target: 200, shape: 'clock', color: 'rose' })),
           button('Lava cake · 50 pts', () => edit(null, { title: 'Chocolate lava cake', target: 50, shape: 'cake', color: 'apricot' })),
-          button('Pink sports bra · 200 pts', () => edit(null, { title: 'Pink racerback sports bra', target: 200, shape: 'sports_bra', color: 'rose' })));
+          button('Pink sports bra · 200 pts', () => edit(null, { title: 'Pink racerback sports bra', target: 200, shape: 'sports_bra', color: 'rose' })),
+          button('Pink pearl nails · 100 pts', () => edit(null, { title: 'Pink pearl nails', target: 100, shape: 'nails', color: 'rose' })));
         empty.append(picks); panel.append(empty);
       }
       const list = el('div', 'rg-list'); current.forEach(goal => list.append(card(goal))); panel.append(list);
@@ -281,12 +330,10 @@
     }
     function edit(goal = null, preset = {}) {
       if (busy || loading || dragging || dialog) return;
-      returnFocus = doc.activeElement;
-      dialog = el('dialog', 'rg-dialog'); dialog.setAttribute('aria-labelledby', 'rewardEditorTitle');
-      const form = el('form'), heading = el('h2', '', goal ? 'Edit your reward' : 'A little something for you'); heading.id = 'rewardEditorTitle';
-      form.append(heading, el('p', 'rg-intro', goal ? 'Your start date and allocated points stay the same.' : 'Starts at zero and receives an equal share of new points. Existing rewards keep what they have earned.'));
+      const form = dialogForm(goal ? 'Edit your reward' : 'A little something for you',
+        goal ? 'Your start date and allocated points stay the same.' : 'Starts at zero and receives an equal share of new points. Existing rewards keep what they have earned.');
       const values = goal || { title: '', target: 50, shape: 'gift', color: 'rose', ...preset }, fields = {};
-      const field = (name, label, input) => { const wrap = el('label', 'rg-field', label); wrap.append(input); form.append(wrap); fields[name] = input; return input; };
+      const field = (name, label, input) => { fields[name] = addField(form, label, input); return input; };
       const title = field('title', 'My reward', el('input')); title.type = 'text'; title.maxLength = 120; title.required = true; title.value = values.title; title.placeholder = 'e.g. A really good alarm clock';
       const target = field('target', 'Points to work towards', el('input')); target.type = 'number'; target.min = '0.01'; target.max = '1000000'; target.step = '0.01'; target.required = true; target.value = String(values.target);
       for (const [name, label, options] of [['shape', 'Fill-up figure', Logic.SHAPES], ['color', 'Colour', Logic.COLORS]]) {
@@ -304,7 +351,6 @@
       const formError = el('p', 'rg-error'); formError.setAttribute('role', 'alert'); form.append(formError);
       const actions = el('div', 'rg-actions'), cancel = button('Cancel', closeDialog), save = el('button', 'btn primary', goal ? 'Save changes' : 'Start this reward'); save.type = 'submit';
       actions.append(cancel, save); form.append(actions); dialog.append(form); doc.body.append(dialog);
-      dialog.addEventListener('cancel', event => { event.preventDefault(); if (!busy) closeDialog(); });
       dialog.showModal(); title.focus();
       const createId = uuid();
       form.addEventListener('submit', async event => {
@@ -313,15 +359,60 @@
           ...(goal ? { revision: goal.revision } : { id: createId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }) };
         const valid = Logic.validate(payload, goal ? 'edit' : 'create');
         if (!valid.ok) { formError.textContent = valid.error; return; }
-        const token = ++generation; busy = true; save.disabled = true; cancel.disabled = true; formError.textContent = '';
-        try {
+        await saveDialog(form, formError, async () => {
           await send(`/api/reward-goals${goal ? '/' + goal.id : ''}`, { method: goal ? 'PATCH' : 'POST', body: valid.value });
-          const result = await send('/api/reward-goals');
-          if (!active || token !== generation) return;
-          goals = validateGoals(result.goals);
-          closeDialog(); toast(goal ? 'Reward updated.' : 'Your reward starts here. One little step at a time.');
-        } catch (err) { if (active && token === generation) { formError.textContent = err.message; if (err.status === 401) onUnauthorized(); } }
-        finally { if (active && token === generation) { busy = false; save.disabled = false; cancel.disabled = false; render(); } }
+          return send('/api/reward-goals');
+        }, goal ? 'Reward updated.' : 'Your reward starts here. One little step at a time.');
+      });
+    }
+    function transfer(initial) {
+      if (busy || loading || dragging || dialog) return;
+      const snapshot = goals, transferId = uuid();
+      const form = dialogForm('A little shift in priorities', 'Move points you already earned from one reward to another. Your daily score stays exactly the same.');
+      const from = addField(form, 'From reward', el('select'));
+      const to = addField(form, 'To reward', el('select'));
+      const amount = addField(form, 'Points to transfer', el('input'));
+      amount.type = 'number'; amount.min = '0.01'; amount.step = '0.01'; amount.required = true; amount.placeholder = 'e.g. 10 or 0.25';
+      for (const goal of snapshot.filter(item => !item.claimedAt && item.earned > 0)) {
+        const option = el('option', '', `${goal.title} · ${number(goal.earned)} pts`); option.value = goal.id; from.append(option);
+      }
+      from.value = initial.id;
+      const limit = el('p', 'rg-meta'), preview = el('div', 'rg-transfer-preview'); preview.setAttribute('aria-live', 'polite');
+      form.append(limit, preview, el('p', 'rg-meta', 'Collected rewards are locked. If an original task or habit is undone later, its points are corrected wherever they moved.'));
+      const formError = el('p', 'rg-error'); formError.setAttribute('role', 'alert'); form.append(formError);
+      const actions = el('div', 'rg-actions'), cancel = button('Cancel', closeDialog), save = el('button', 'btn primary', 'Transfer points'); save.type = 'submit';
+      actions.append(cancel, save); form.append(actions);
+      const selected = () => ({ source: snapshot.find(g => g.id === from.value), destination: snapshot.find(g => g.id === to.value) });
+      function updatePreview() {
+        const { source, destination } = selected(), value = Number(amount.value);
+        const max = destination ? Math.min(source.earned, destination.remaining, 1000000) : 0;
+        amount.max = String(max); limit.textContent = destination ? `You can move up to ${number(max)} points.` : 'No other reward has room yet.';
+        const valid = destination && Number.isFinite(value) && value > 0 && value <= max && Logic.round(value) === value;
+        save.disabled = !valid; preview.replaceChildren();
+        if (valid) {
+          for (const [goal, after] of [[source, Logic.round(source.earned - value)], [destination, Logic.round(destination.earned + value)]]) {
+            const item = el('div'); item.append(el('span', '', goal.title), el('strong', '', `${number(goal.earned)} → ${number(after)} pts`)); preview.append(item);
+          }
+        }
+      }
+      function destinations() {
+        const previous = to.value; to.replaceChildren();
+        for (const goal of snapshot.filter(item => item.id !== from.value && !item.claimedAt && !item.ready)) {
+          const option = el('option', '', `${goal.title} · ${number(goal.remaining)} pts to go`); option.value = goal.id; to.append(option);
+        }
+        if ([...to.options].some(option => option.value === previous)) to.value = previous;
+        updatePreview();
+      }
+      from.addEventListener('change', destinations); to.addEventListener('change', updatePreview); amount.addEventListener('input', updatePreview);
+      destinations(); dialog.append(form); doc.body.append(dialog); dialog.showModal(); to.focus();
+      form.addEventListener('submit', async event => {
+        event.preventDefault(); if (busy) return;
+        const { source, destination } = selected(); if (!destination) return;
+        const valid = Logic.validateTransfer({ id: transferId, fromId: source.id, toId: destination.id,
+          amount: Number(amount.value), fromRevision: source.revision, toRevision: destination.revision });
+        if (!valid.ok) { formError.textContent = valid.error; return; }
+        await saveDialog(form, formError, () => send('/api/reward-goals/transfers', { method: 'POST', body: valid.value }),
+          `Moved ${number(valid.value.amount)} points. Your daily score is unchanged.`);
       });
     }
     const refresh = () => { if (active && !doc.hidden && panel.classList.contains('active') && !dialog && !busy && !dragging) return load(); };

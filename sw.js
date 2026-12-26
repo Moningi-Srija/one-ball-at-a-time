@@ -1,4 +1,4 @@
-const CACHE_NAME = 'one-ball-shell-v43';
+const CACHE_NAME = 'one-ball-shell-v44';
 const SHELL_FILES = [
   '/offline.html',
   '/style.css',
@@ -10,6 +10,7 @@ const SHELL_FILES = [
   '/assets/rewards/lava-cake-v1.png',
   '/assets/rewards/digital-clock-v1.png',
   '/assets/rewards/pink-racerback-v1.png',
+  '/assets/rewards/pink-pearl-nails-v1.png',
   '/cp-discovery.css',
   '/studio-charts.js',
   '/winter-arc-logic.js',

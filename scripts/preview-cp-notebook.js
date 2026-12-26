@@ -18,7 +18,7 @@ const routes = new Map([
   ['/day-plan.js', 'day-plan.js'],
   ...['app.js', 'style.css', 'board-slots.js', 'cp-notebook.js', 'progress.js', 'progress-logic.js', 'progress-rewards.js', 'progress-floating.js', 'laptop.js', 'laptop-logic.js', 'focus-sound.js', 'daily-growth-logic.js', 'daily-growth.js', 'habits-logic.js', 'habits.js', 'widget-collections.js', 'notes-logic.js', 'goal-calendar-logic.js', 'winter-arc-logic.js', 'sw.js', 'offline.html', 'demo-manifest.webmanifest'].map(file => [`/${file}`, file]),
   ...['manifest-loader.js', 'app-icon-192.png', 'app-icon-512.png', 'apple-touch-icon.png'].map(file => [`/assets/${file}`, `assets/${file}`]),
-  ...['lava-cake-v1.png', 'digital-clock-v1.png', 'pink-racerback-v1.png'].map(file => [`/assets/rewards/${file}`, `assets/rewards/${file}`]),
+  ...['lava-cake-v1.png', 'digital-clock-v1.png', 'pink-racerback-v1.png', 'pink-pearl-nails-v1.png'].map(file => [`/assets/rewards/${file}`, `assets/rewards/${file}`]),
 ]);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 const port = Number(process.env.CP_PREVIEW_PORT || 8795);

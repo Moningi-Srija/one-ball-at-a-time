@@ -69,6 +69,37 @@ test('PostgreSQL splits shared points once across devices, preserves balances an
     assert.deepEqual((await phone.list()).map(g => g.id), [braId, other]);
     assert.equal(next.find(g => g.id === braId).earned, 6);
     assert.equal(next.find(g => g.id === other).earned, 6.62);
+    const nailsId = '113b1460-2214-4008-ae8a-905041ea9503';
+    const nails = await laptop.create({ ...payload, id: nailsId, title: 'Pink pearl nails', shape: 'nails', target: 100 });
+    assert.equal(nails.earned, 0); assert.equal(nails.target, 100); assert.equal(nails.shape, 'nails');
+    await initRewardGoalsSchema(pool);
+    const withNails = await phone.list();
+    assert.deepEqual(withNails.map(g => g.id), [braId, other, nailsId]);
+    assert.equal(withNails.find(g => g.id === other).earned, 6.62);
+    assert.equal(withNails.find(g => g.id === nailsId).shape, 'nails');
+    const dailyBefore = (await pool.query("SELECT value FROM app_state WHERE key='log'")).rows[0].value;
+    const transfer = { id: '113b1460-2214-4008-ae8a-905041ea9510', fromId: other, toId: nailsId, amount: 0.25,
+      fromRevision: withNails.find(g => g.id === other).revision, toRevision: nails.revision };
+    const duplicates = await Promise.all([laptop.transfer(transfer), phone.transfer(transfer)]);
+    assert.deepEqual(duplicates[0], duplicates[1], 'same transfer from two devices is applied once');
+    const moved = duplicates[0].goals;
+    assert.equal(moved.find(g => g.id === other).earned, 6.37);
+    assert.equal(moved.find(g => g.id === nailsId).earned, 0.25);
+    assert.equal(moved.find(g => g.id === other).revision, transfer.fromRevision + 1);
+    assert.equal(moved.find(g => g.id === nailsId).revision, transfer.toRevision + 1);
+    const race = await Promise.allSettled([
+      laptop.transfer({ ...transfer, id: '113b1460-2214-4008-ae8a-905041ea9511', amount: 2,
+        fromRevision: transfer.fromRevision + 1, toRevision: transfer.toRevision + 1 }),
+      phone.transfer({ ...transfer, id: '113b1460-2214-4008-ae8a-905041ea9512', amount: 0.5, toId: braId,
+        fromRevision: transfer.fromRevision + 1, toRevision: moved.find(g => g.id === braId).revision }),
+    ]);
+    assert.equal(race.filter(result => result.status === 'fulfilled').length, 1);
+    assert.equal(race.find(result => result.status === 'rejected').reason.status, 409);
+    const afterRace = await phone.list();
+    assert.equal(Math.round(afterRace.reduce((sum, goal) => sum + goal.earned, 0) * 100), 1262);
+    assert.deepEqual((await pool.query("SELECT value FROM app_state WHERE key='log'")).rows[0].value, dailyBefore, 'transfers never update daily scores');
+    const ledger = (await pool.query('SELECT state FROM reward_funding')).rows[0].state;
+    assert.equal(Object.keys(ledger.transfers).length, 2);
     assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM reward_funding')).rows[0].n, 1);
     assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM habit_checkins')).rows[0].n, 3);
   } finally {

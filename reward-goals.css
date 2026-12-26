@@ -57,6 +57,11 @@
 .rg-editor-preview .rg-figure { width: 90px; flex: none; }
 .rg-editor-preview p { font: 400 12px/1.6 var(--sans); color: var(--text-dim); }
 .rg-error { font: 500 12px/1.5 var(--sans); color: #aa2f55; }
+.rg-transfer-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.rg-transfer-preview:empty { display: none; }
+.rg-transfer-preview > div { padding: 12px; border: 1px solid #ead6e1; border-radius: 12px; background: #f8edf4; overflow-wrap: anywhere; }
+.rg-transfer-preview span { display: block; margin-bottom: 8px; font: 400 11px/1.5 var(--sans); color: var(--text-dim); }
+.rg-transfer-preview strong { font: 600 14px/1.5 var(--sans); color: var(--rg-ink); }
 .rg-panel button:focus-visible, .rg-dialog :is(button,input,select):focus-visible { outline: 3px solid #bc76a4; outline-offset: 3px; }
 @keyframes rg-fill { from { transform: translateY(200px); } to { transform: translateY(var(--fill-y)); } }
 @keyframes rg-ripple { to { transform: translateX(100px); } }

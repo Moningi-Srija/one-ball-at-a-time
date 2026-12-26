@@ -13,6 +13,7 @@
   // Fixed local artwork only. Progress is measured over the object's visible height,
   // not its transparent margins, so half-earned really reveals half the figure.
   const IMAGES = {
+    nails: { href: '/assets/rewards/pink-pearl-nails-v1.png', y: 5, height: 200, top: 15, bottom: 195 },
     sports_bra: { href: '/assets/rewards/pink-racerback-v1.png', y: 5, height: 200, top: 15, bottom: 195 },
     cake: { href: '/assets/rewards/lava-cake-v1.png', y: 5, height: 200, top: 23, bottom: 188 },
     clock: {
