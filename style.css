@@ -3358,7 +3358,6 @@ body.chart-expanded-open { overflow: hidden; }
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
   pointer-events: none;
 }
-.reminder-note.is-pinned { border-top: 3px solid var(--note-ribbon); padding-top: 21px; }
 .reminder-note-kicker { color: #6c4555; font-size: 9px; letter-spacing: .08em; }
 .reminder-note-text {
   flex: 1;
@@ -3386,7 +3385,6 @@ body.chart-expanded-open { overflow: hidden; }
   box-shadow: none;
 }
 .reminder-note-actions button:hover { background: #fffdfd; border-color: var(--border-strong); }
-.reminder-note-actions button[aria-pressed="true"] { color: #fff; background: var(--accent); border-color: var(--accent); }
 .reminder-note-actions button:disabled { cursor: wait; opacity: .6; }
 .reminder-note-actions button:focus-visible,
 .reminder-shuffle:focus-visible,
@@ -3399,10 +3397,8 @@ body.chart-expanded-open { overflow: hidden; }
 .modal .reminder-color-option { display: flex; flex-direction: row; align-items: center; gap: 7px; padding: 9px 11px; border: 1px solid #d989a8; border-radius: 5px; color: var(--text); font-size: 11px; cursor: pointer; background: #ffe3ed; }
 .modal .reminder-color-option[data-color="butter"] { background: #fff0b0; border-color: #c5a443; }
 .modal .reminder-color-option[data-color="lilac"] { background: #eee0ff; border-color: #b493d6; }
-.modal .reminder-color-option input,
-.modal .reminder-pin-toggle input { flex-shrink: 0; width: 17px; height: 17px; margin: 0; padding: 0; accent-color: var(--accent); }
+.modal .reminder-color-option input { flex-shrink: 0; width: 17px; height: 17px; margin: 0; padding: 0; accent-color: var(--accent); }
 .modal .reminder-color-option:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-.modal .reminder-pin-toggle { display: flex; flex-direction: row; align-items: flex-start; gap: 9px; font-size: 12px; line-height: 1.5; cursor: pointer; }
 .reminder-form-error { min-height: 17px; margin: 0; color: var(--danger); font-size: 11px; line-height: 1.5; }
 
 @media (max-width: 560px) {

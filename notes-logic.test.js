@@ -87,16 +87,41 @@ test('features the same note for a date and rotates through every note across da
   assert.equal(featuredNote([], '2026-10-26'), null);
 });
 
-test('daily rotation favors pinned notes and handles dates before the epoch', () => {
+test('daily rotation includes every note regardless of legacy pins without changing saved data', () => {
   const notes = [note(), note({ id: 'pinned-1', pinned: true }), note({ id: 'pinned-2', pinned: true })];
+  const original = structuredClone(notes);
+  const dates = ['2026-10-26', '2026-10-27', '2026-10-28'];
+  const expected = notes.map(item => item.id).sort();
+  for (const pool of [notes, notes.map(item => ({ ...item, pinned: false })), notes.map(item => ({ ...item, pinned: true }))]) {
+    assert.deepEqual(dates.map(date => featuredNote(pool, date).id).sort(), expected);
+    assert.deepEqual(dates.map(date => featuredNote(pool, date).id), dates.map(date => featuredNote(notes, date).id));
+  }
+  assert.deepEqual(notes, original);
+  assert.deepEqual(validateReminders(state({ notes })), { ok: true, value: state({ notes: original }) });
+});
+
+test('daily rotation handles dates before the epoch and rejects invalid dates', () => {
+  const notes = [note(), note({ id: 'note-2' }), note({ id: 'note-3' })];
   const first = featuredNote(notes, '1969-12-31');
   const next = featuredNote(notes, '1970-01-01');
-  assert.equal(first.pinned, true);
-  assert.equal(next.pinned, true);
+  assert.equal(first.id, 'note-3');
+  assert.equal(next.id, 'note-1');
   assert.notEqual(first.id, next.id);
   for (const date of ['2026-02-30', '26-10-2026', null]) {
     assert.throws(() => featuredNote(notes, date), TypeError);
   }
+});
+
+test('notes editor and cards no longer expose pin controls or pin ordering', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
+  assert.doesNotMatch(html + app, /reminderPinned|Pin this to my daily rotation|Pinned to your daily rotation|is-pinned/);
+  assert.doesNotMatch(css, /reminder-pin-toggle|reminder-note\.is-pinned/);
+  assert.match(app, /for \(const \[action, label\] of \[\['edit', 'Edit'\], \['delete', 'Delete'\]\]\)/);
+  assert.match(app, /reminders\.notes\.forEach\(note =>/);
+  assert.match(app, /pinned: existing\?\.pinned \?\? false/);
 });
 
 test('random Board notes handle empty and single-note walls', () => {

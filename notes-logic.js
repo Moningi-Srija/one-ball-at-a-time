@@ -92,10 +92,8 @@
     if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== dateKey) {
       throw new TypeError('dateKey must be a real date in YYYY-MM-DD format.');
     }
-    const pinned = notes.filter(note => note.pinned);
-    const pool = pinned.length ? pinned : notes;
     const ordinal = Math.floor(date.getTime() / 86_400_000);
-    return pool[((ordinal % pool.length) + pool.length) % pool.length];
+    return notes[((ordinal % notes.length) + notes.length) % notes.length];
   }
 
   function randomNote(notes, previousId = null) {

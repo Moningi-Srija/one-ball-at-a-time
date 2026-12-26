@@ -1829,27 +1829,26 @@ function renderReminders() {
   document.getElementById('remindersWallSummary').textContent = `The collected wisdom · ${reminders.notes.length} life ${reminders.notes.length === 1 ? 'lesson' : 'lessons'}`;
   const grid = document.getElementById('remindersGrid');
   grid.replaceChildren();
-  [...reminders.notes].sort((a, b) => Number(b.pinned) - Number(a.pinned)).forEach(note => {
+  reminders.notes.forEach(note => {
     const card = document.createElement('article');
-    card.className = `reminder-note${note.pinned ? ' is-pinned' : ''}`;
+    card.className = 'reminder-note';
     card.dataset.reminderId = note.id;
     card.dataset.color = note.color;
     const kicker = document.createElement('p');
     kicker.className = 'reminder-note-kicker';
-    kicker.textContent = `${reminderLessonLabel(note.id)}${note.pinned ? ' · Pinned' : ''}`;
+    kicker.textContent = reminderLessonLabel(note.id);
     const text = document.createElement('p');
     text.className = 'reminder-note-text';
     text.textContent = note.text;
     const actions = document.createElement('div');
     actions.className = 'reminder-note-actions';
-    for (const [action, label] of [['pin', note.pinned ? 'Unpin' : 'Pin'], ['edit', 'Edit'], ['delete', 'Delete']]) {
+    for (const [action, label] of [['edit', 'Edit'], ['delete', 'Delete']]) {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.reminderAction = action;
       button.dataset.reminderId = note.id;
       button.textContent = label;
       button.setAttribute('aria-label', `${label} note: ${note.text}`);
-      if (action === 'pin') button.setAttribute('aria-pressed', String(note.pinned));
       actions.appendChild(button);
     }
     card.append(kicker, text, actions);
@@ -1921,7 +1920,6 @@ function openReminderModal(id = null) {
   reminderReturnFocus = document.activeElement;
   document.getElementById('reminderModalTitle').textContent = note ? 'Edit your life lesson' : 'Add a life lesson';
   document.getElementById('reminderText').value = note?.text || '';
-  document.getElementById('reminderPinned').checked = note?.pinned || false;
   document.querySelectorAll('input[name="reminderColor"]').forEach(input => { input.checked = input.value === (note?.color || 'pink'); });
   document.getElementById('reminderFormError').textContent = '';
   const backdrop = document.getElementById('reminderModalBackdrop');
@@ -1971,13 +1969,9 @@ document.getElementById('remindersGrid').addEventListener('click', async event =
   if (!note) return;
   const action = button.dataset.reminderAction;
   if (action === 'edit') { openReminderModal(note.id); return; }
-  if (action === 'delete' && !window.confirm(`Remove this lesson from your journal?\n\n${note.text}`)) return;
-  const nextNotes = action === 'pin'
-    ? reminders.notes.map(item => item.id === note.id ? { ...item, pinned: !item.pinned } : item)
-    : reminders.notes.filter(item => item.id !== note.id);
-  const saved = await commitReminders(nextNotes, action === 'pin'
-    ? (note.pinned ? 'Back with the rest of your notes.' : 'Pinned to your daily rotation 📌')
-    : 'Note removed.');
+  if (action !== 'delete' || !window.confirm(`Remove this lesson from your journal?\n\n${note.text}`)) return;
+  const nextNotes = reminders.notes.filter(item => item.id !== note.id);
+  const saved = await commitReminders(nextNotes, 'Note removed.');
   if (saved || !button.isConnected) {
     const replacement = [...document.querySelectorAll('#remindersGrid button')]
       .find(item => item.dataset.reminderId === note.id && item.dataset.reminderAction === action);
@@ -1996,7 +1990,9 @@ document.getElementById('reminderForm').addEventListener('submit', async event =
     id: existing?.id || uid(),
     text: document.getElementById('reminderText').value.trim(),
     color: document.querySelector('input[name="reminderColor"]:checked').value,
-    pinned: document.getElementById('reminderPinned').checked,
+    // Retain the legacy field for saved-data/older-client compatibility only.
+    // It no longer affects rotation, ordering, or the UI.
+    pinned: existing?.pinned ?? false,
     createdAt: existing?.createdAt ?? Date.now(),
   };
   const notes = existing ? reminders.notes.map(item => item.id === existing.id ? note : item) : [...reminders.notes, note];
