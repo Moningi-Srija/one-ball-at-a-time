@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T18:31:25.056Z",
+  "generatedAt": "2026-12-26T18:55:45.998Z",
   "notes": [
     {
       "id": "DP037",
@@ -4430,6 +4430,20 @@
       "code": "// Same mask, same chosen elements, either order.\nint after = (a ^ b ^ c) & mask;\nint before = (a & mask) ^ (b & mask) ^ (c & mask);\nassert(after == before);",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/partition-array-for-maximum-xor-and-and/"
+    },
+    {
+      "id": "xor-bit-width-bound",
+      "title": "If the numbers are 1 to n, how many bits can their XOR need?",
+      "takeaway": "XOR has no carry. If every input fits in b bits, every result fits in b bits too. Each bit has two choices, so there are 2^b possible bit patterns, from 0 to 2^b − 1. Whether the allowed choices produce all of them needs a separate proof.",
+      "details": "LeetCode 3513 · Here n is both the array length and the largest value. It’s the largest value that determines the bit width.\n\nFor n = 5, binary 101 uses three positions. Every input has 0 in the fourth position, so XOR leaves it 0. The three remaining positions give 2 × 2 × 2 = 8 patterns:\n000  001  010  011  100  101  110  111\nThat’s 8 candidates, with 7 as the largest.\n\nWhy not 2^log₂(n)? That equals n. For n ≥ 1, floor(log₂ n) gives the index of the highest set bit, starting at 0. Count that bit too: b = floor(log₂ n) + 1. For example, 4 = 100 uses positions 0, 1 and 2.\n\nAsk separately: which of these patterns can I actually make with a legal triplet?",
+      "tags": [
+        "bit-manipulation",
+        "counting",
+        "math"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": null
     }
   ]
 }
