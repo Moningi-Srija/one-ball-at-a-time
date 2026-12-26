@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T21:09:20.016Z",
+  "generatedAt": "2026-12-26T21:38:20.233Z",
   "notes": [
     {
       "id": "DP037",
@@ -4484,6 +4484,20 @@
       "code": null,
       "language": null,
       "sourceUrl": null
+    },
+    {
+      "id": "couple-id-from-person",
+      "title": "Couples Holding Hands: how do I find the couple ID without a map?",
+      "takeaway": "Look at the partners: (0, 1), (2, 3), (4, 5). Couple c has people 2c and 2c + 1. Integer division by 2 gives c for both. Use row[i] / 2 for the couple ID and i / 2 for the seat pair.",
+      "details": "LeetCode 765 · People sit in a row. What’s the fewest swaps of any two people needed so that each fixed pair of seats holds one couple? Use one DSU node per couple. For each pair of seats, join the couple IDs of the two people sitting there.\n\nTry row = [0, 2 | 1, 4 | 3, 5]. Seats 2 and 3 hold people 1 and 4. Their couple IDs are 1 / 2 = 0 and 4 / 2 = 2, so call unite(0, 2). Using the seat indices would give unite(1, 1) and miss the link.\n\nReuse this when IDs start at zero and each group gets a consecutive block of k IDs: group = id / k. Arbitrary pairings need a lookup.",
+      "tags": [
+        "disjoint-set-union",
+        "math",
+        "cpp"
+      ],
+      "code": "int ans = 0;\nfor (int i = 0; i < 2 * n; i += 2) {  // n couples\n    int a = row[i] / 2;\n    int b = row[i + 1] / 2;\n    if (unite(a, b)) ++ans;\n}",
+      "language": "cpp",
+      "sourceUrl": "https://algo.monster/liteproblems/765"
     }
   ]
 }
