@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T20:03:35.054Z",
+  "generatedAt": "2026-12-26T21:09:20.016Z",
   "notes": [
     {
       "id": "DP037",
@@ -4472,6 +4472,18 @@
       "code": "bool on[101] = {};\nfor (int id : bulbs) on[id] = !on[id];\n\nvector<int> ans;\nfor (int id = 1; id <= 100; ++id) {\n    if (on[id]) ans.push_back(id);\n}",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/toggle-light-bulbs/"
+    },
+    {
+      "id": "topological-order-iff-dag",
+      "title": "Why does topological sort need a DAG?",
+      "takeaway": "When a problem says “A must come before B,” draw A → B. A topological order lists every vertex so every arrow points forward. Such an order exists exactly when the graph is a DAG (directed acyclic graph).",
+      "details": "If C needs both A and B, draw A → C and B → C. Both A, B, C and B, A, C work. Add C → A and now A must come before C and C before A. No order can do that. Any directed cycle would force a vertex to come before itself.\n\nWhich task can go first? One with no remaining prerequisites (indegree zero). A nonempty DAG always has one: otherwise, following prerequisites backward would eventually revisit a vertex and form a cycle.\n\nKahn’s algorithm: queue all zero-indegree vertices. Each time you take one out, add it to the order and decrement the indegree of each outgoing neighbor. Queue a neighbor when its indegree reaches zero. If the queue empties before you process all vertices, there’s a directed cycle.",
+      "tags": [
+        "graphs"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": null
     }
   ]
 }
