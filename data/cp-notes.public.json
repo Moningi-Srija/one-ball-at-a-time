@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T17:58:21.021Z",
+  "generatedAt": "2026-12-26T18:02:22.651Z",
   "notes": [
     {
       "id": "DP037",
@@ -4360,6 +4360,20 @@
       "code": "// Each prefix stores the first i elements; both start at 0.\n// Query the inclusive, zero-based range [l, r].\nlong long rangeSum = prefSum[r + 1] - prefSum[l];\nint rangeXor = prefXor[r + 1] ^ prefXor[l];",
       "language": "cpp",
       "sourceUrl": null
+    },
+    {
+      "id": "xor-subset-complement",
+      "title": "Subset XOR: do I need to look up total ^ x too?",
+      "takeaway": "No. Once B is fixed, let total be the XOR of all elements outside B. If some subset A has XOR x, every remaining index goes to C. So XOR(C) = total ^ x. No second DP lookup is needed.",
+      "details": "Weekly 460 Q4 · Partition Array for Maximum XOR and AND. Maximize XOR(A) + AND(B) + XOR(C). Each index belongs to exactly one group. Empty groups contribute 0.\n\nMy doubt: If the DP stores only reachable XOR values, how do I know A and C won’t reuse an index or leave one out?\n\nThe key: choose A only. Every index outside B that I skip for A goes to C. Since total = x ^ XOR(C), XORing with x cancels A. Different choices of A can leave different elements in C, but if they give the same x, they also give the same XOR(C).\n\nExample: after fixing B, the remaining values are [5, 3, 6, 2]. Their total XOR is 2. Both splits give x = 5:\n• A = [5], C = [3, 6, 2] → XOR(C) = 7.\n• A = [3, 6], C = [5, 2] → XOR(C) = 7.\n\nEither way, 2 ^ 5 = 7. The DP can forget which split produced 5 because the score is the same.",
+      "tags": [
+        "dynamic-programming",
+        "state-design",
+        "bit-manipulation"
+      ],
+      "code": "// For this fixed B, x is a reachable XOR of A.\nint xorC = total ^ x;\nlong long score = 1LL * andB + x + xorC;",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/partition-array-for-maximum-xor-and-and/"
     }
   ]
 }
