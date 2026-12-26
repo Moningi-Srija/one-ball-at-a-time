@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T18:02:22.651Z",
+  "generatedAt": "2026-12-26T18:10:47.682Z",
   "notes": [
     {
       "id": "DP037",
@@ -4373,6 +4373,21 @@
       ],
       "code": "// For this fixed B, x is a reachable XOR of A.\nint xorC = total ^ x;\nlong long score = 1LL * andB + x + xorC;",
       "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/partition-array-for-maximum-xor-and-and/"
+    },
+    {
+      "id": "subset-xor-state-count",
+      "title": "In the worst case, how many distinct XOR values could your map contain, considering every possible subset?",
+      "takeaway": "With m elements, you have exactly 2^m subsets but at most 2^m distinct XORs. Each index gives two choices: take it or skip it. The trap is using log₂(m) as the bit width of the values. m counts elements, not bits.",
+      "details": "Weekly 460 Q4: fix B and consider the m remaining elements. How many reachable XORs might one DP row store?\n\nTry [1, 2, 4]. Each number controls a different bit, so every subset gives a different XOR:\n• Empty subset → 0\n• Singles → 1, 2, 4\n• Pairs → 1 ^ 2 = 3, 1 ^ 4 = 5, 2 ^ 4 = 6\n• All three → 1 ^ 2 ^ 4 = 7\nThat’s every value from 0 to 7: eight XORs from three elements.\n\nNow try [1, 4, 5]. Still eight subsets, but only four XORs: 0, 1, 4, 5. For example, [1, 4] and [5] both give 5.\n\nIf each nonnegative value fits in b bits, its subset XORs also fit in b bits. So the upper bound is min(2^m, 2^b). A set saves space for unreachable values, but it still has to store every distinct XOR you reach.",
+      "tags": [
+        "bit-manipulation",
+        "dynamic-programming",
+        "counting",
+        "complexity"
+      ],
+      "code": null,
+      "language": null,
       "sourceUrl": "https://leetcode.com/problems/partition-array-for-maximum-xor-and-and/"
     }
   ]
