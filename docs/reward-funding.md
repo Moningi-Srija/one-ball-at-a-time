@@ -20,6 +20,12 @@ The earlier local preview credited the same points to every goal. Its first upgr
 
 Database initialization expands the reward shape constraint and adds `reward_funding`. It does not modify task, habit, focus or expense records. On first authorized reward access, existing reward balances migrate transactionally. New installs baseline existing work before the first goal is created.
 
+## Manual card order
+
+Pull a card's grip to move it within active rewards or the collected shelf. Touch dragging supports edge scrolling; clicking the grip reveals up/down buttons, and keyboard users can focus it and press the arrow keys. Cancel a drag with Escape. Editing or claiming a reward retains its saved position; new rewards append at the end.
+
+The authenticated `PATCH /api/reward-goals/order` accepts the complete `ids` order and `previousIds` snapshot. It uses the same advisory-locked store transaction as other reward actions, rejects stale lists, and accepts identical retries. PostgreSQL stores `sort_order` separately from task progress, goal revisions, and funding. The additive migration backfills only missing positions in the previous display order, never resets a saved order, and changes no source records. Demo mode persists array order under its existing storage key. Both use shared validation and conflict logic; allocation continues to use stable goal IDs, never display positions.
+
 ## Checks
 
 `node --test reward-goals.test.js` covers split conservation, completion overflow, fractional fairness, membership/target changes, corrections, migration and browser persistence. `CP_TEST_PG_SOCKET=<isolated test socket> node --test reward-goals-db.test.js` covers concurrent devices, idempotent creates, stale revisions, claims, deletion and new-goal isolation on disposable PostgreSQL data.

@@ -10,6 +10,26 @@
   const revision = value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER;
   const round = value => Math.round((value + Number.EPSILON) * 100) / 100;
   const invalid = error => ({ ok: false, error });
+  function validateOrder(payload) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+      || Object.keys(payload).some(key => !['ids', 'previousIds'].includes(key))) return invalid('Invalid reward order.');
+    const value = {};
+    for (const key of ['ids', 'previousIds']) {
+      const ids = payload[key];
+      if (!Array.isArray(ids) || ids.length > MAX_GOALS || !ids.every(uuid)) return invalid('Invalid reward order.');
+      value[key] = ids.map(id => id.toLowerCase());
+      if (new Set(value[key]).size !== ids.length) return invalid('Each reward must appear once.');
+    }
+    if (value.ids.length !== value.previousIds.length || value.ids.some(id => !value.previousIds.includes(id))) return invalid('Include every reward in the order.');
+    return { ok: true, value };
+  }
+  function reorder(goals, input) {
+    const matches = ids => ids.length === goals.length && ids.every((id, index) => id === goals[index].id);
+    // A lost-response retry is safe, but a stale device must not overwrite a newer order.
+    if (!matches(input.previousIds) && !matches(input.ids)) return invalid('Your reward list changed elsewhere. Refresh before moving cards again.');
+    const byId = new Map(goals.map(goal => [goal.id, goal]));
+    return { ok: true, value: input.ids.map(id => byId.get(id)) };
+  }
   function validate(payload, mode = 'create') {
     const fields = mode === 'create' ? ['id', 'title', 'target', 'shape', 'color', 'timeZone']
       : mode === 'edit' ? ['revision', 'title', 'target', 'shape', 'color'] : ['revision'];
@@ -172,6 +192,6 @@
     if (/trip|travel|holiday|getaway/.test(text)) return 'trip';
     return 'gift';
   }
-  return { SHAPES, COLORS, MAX_GOALS, uuid, round, validate, startDetails, sameCreate, suggestedShape,
+  return { SHAPES, COLORS, MAX_GOALS, uuid, round, validate, validateOrder, reorder, startDetails, sameCreate, suggestedShape,
     emptyFunding, syncFunding, presentFunded };
 });

@@ -23,6 +23,14 @@ test('PostgreSQL splits shared points once across devices, preserves balances an
     assert.equal(twins[0].id, twins[1].id); assert.equal(twins[0].earned, 0); assert.equal(twins[0].baselineHabits, undefined);
     assert.equal((await phone.list()).length, 1);
     await phone.create({ ...payload, id: other, target: 200 });
+    assert.deepEqual((await phone.list()).map(g => g.id), [id, other]);
+    // Model the pre-ordering schema only in this disposable test schema.
+    await pool.query('ALTER TABLE reward_goals DROP COLUMN sort_order');
+    await initRewardGoalsSchema(pool);
+    assert.deepEqual((await phone.list()).map(g => g.id), [id, other], 'migration preserves the old timestamp/ID order');
+    await laptop.reorder({ previousIds: [id, other], ids: [other, id] });
+    await initRewardGoalsSchema(pool);
+    assert.deepEqual((await phone.list()).map(g => g.id), [other, id], 'saved order survives schema initialization and device changes');
     await assert.rejects(laptop.create({ ...payload, title: 'Different' }), error => error.status === 409);
     await assert.rejects(laptop.claim(id, { revision: 0 }), error => error.status === 409);
     instant = new Date('2026-12-21T12:00:00Z');
@@ -38,6 +46,7 @@ test('PostgreSQL splits shared points once across devices, preserves balances an
     assert.ok(parallel.every(items => items.every(g => g.earned === 50)), 'concurrent refreshes must not double allocate');
     const edited = await laptop.edit(id, { revision: 0, title: 'Better clock', target: 50, shape: 'clock', color: 'mint' });
     assert.equal(edited.createdAt, twins[0].createdAt); assert.equal(edited.earned, 50);
+    assert.deepEqual((await phone.list()).map(g => g.id), [other, id], 'editing does not move a card');
     await assert.rejects(phone.edit(id, { revision: 0, title: 'Stale', target: 50, shape: 'clock', color: 'mint' }), error => error.status === 409);
     const claims = await Promise.allSettled([laptop.claim(id, { revision: 1 }), phone.claim(id, { revision: 1 })]);
     assert.equal(claims.filter(r => r.status === 'fulfilled').length, 1);
@@ -53,6 +62,11 @@ test('PostgreSQL splits shared points once across devices, preserves balances an
     instant = new Date(instant.getTime() + 1000);
     await pool.query("UPDATE app_state SET value=$1::jsonb WHERE key='log'", [JSON.stringify([{ id: 'fresh', points: 12, completedAt: instant.getTime() }])]);
     const next = await phone.list();
+    assert.deepEqual(next.map(g => g.id), [other, braId], 'new rewards append without disturbing saved order');
+    await assert.rejects(laptop.reorder({ previousIds: [other, id], ids: [id, other] }), error => error.status === 409);
+    const reordered = await laptop.reorder({ previousIds: [other, braId], ids: [braId, other] });
+    assert.deepEqual(reordered, [next[1], next[0]], 'reordering changes no balances or task revisions');
+    assert.deepEqual((await phone.list()).map(g => g.id), [braId, other]);
     assert.equal(next.find(g => g.id === braId).earned, 6);
     assert.equal(next.find(g => g.id === other).earned, 6.62);
     assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM reward_funding')).rows[0].n, 1);

@@ -34,6 +34,12 @@
         const state = read(), tasks = getTasks(), checkins = marks(), instant = now();
         state.funding = Logic.syncFunding(state.funding, state.goals, tasks, checkins, instant);
         const project = goal => Logic.presentFunded(goal, state.funding);
+        if (path === '/api/reward-goals/order' && method === 'PATCH') {
+          const ordered = Logic.reorder(state.goals, checked(Logic.validateOrder(body)));
+          if (!ordered.ok) throw fail(409, ordered.error);
+          state.goals = ordered.value;
+          storage.setItem(DEMO_KEY, JSON.stringify(state)); return { goals: state.goals.map(project) };
+        }
         const match = /^\/api\/reward-goals(?:\/([^/]+)(?:\/(claim|unclaim))?)?$/.exec(path);
         if (!match) throw fail(404, 'Unknown reward request.');
         const [, id, action] = match;
@@ -50,7 +56,7 @@
           }
           if (state.goals.length >= Logic.MAX_GOALS) throw fail(409, 'You have reached the reward limit.');
           goal = { ...input, ...Logic.startDetails(input.timeZone, checkins, instant), creationPayload: input, revision: 0, claimedAt: null, claimedPoints: null };
-          state.goals.unshift(goal); response = { goal: project(goal) };
+          state.goals.push(goal); response = { goal: project(goal) };
         } else {
           if (!goal) throw fail(404, 'This reward was removed.');
           const input = checked(Logic.validate(body, method === 'PATCH' ? 'edit' : 'action'));
@@ -77,12 +83,117 @@
     const demoStore = demo ? createDemoStore({ getItem: key => win.localStorage.getItem(key),
       setItem: (key, value) => win.localStorage.setItem(key, value), removeItem: key => win.localStorage.removeItem(key) }, getDemoTasks, uuid) : null;
     const send = demoStore ? demoStore.request : request;
-    let goals = [], active = false, loading = false, busy = false, generation = 0, error = '', dialog = null, returnFocus = null;
+    let goals = [], active = false, loading = false, busy = false, dragging = false, cancelDrag = null, generation = 0, error = '', dialog = null, returnFocus = null;
     const el = (tag, cls, text) => { const node = doc.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
     const button = (label, action, cls = 'btn ghost small') => { const node = el('button', cls, label); node.type = 'button'; node.addEventListener('click', action); return node; };
     function closeDialog() { dialog?.remove(); dialog = null; returnFocus?.focus(); returnFocus = null; }
+    const focusGrip = id => panel.querySelector(`[data-reward-id="${id}"] .rg-grip`)?.focus({ preventScroll: true });
+    async function saveOrder(ids, focusId) {
+      if (busy || loading || dragging || ids.every((id, index) => id === goals[index]?.id)) return;
+      const previous = goals, previousIds = previous.map(goal => goal.id), token = ++generation;
+      goals = Logic.reorder(previous, { ids, previousIds }).value;
+      busy = true; error = ''; render();
+      try {
+        const result = await send('/api/reward-goals/order', { method: 'PATCH', body: { ids, previousIds } });
+        if (!active || token !== generation) return;
+        goals = validateGoals(result.goals); toast('Reward order saved.');
+      } catch (err) {
+        if (!active || token !== generation) return;
+        goals = previous; error = err.message;
+        if (err.status === 401) onUnauthorized();
+        if (err.status === 409) {
+          try {
+            const result = await send('/api/reward-goals');
+            if (active && token === generation) goals = validateGoals(result.goals);
+          } catch { /* Keep the last known order and show the original error. */ }
+        }
+      } finally {
+        if (active && token === generation) { busy = false; render(); focusGrip(focusId); }
+      }
+    }
+    function reorderControls(node, goal) {
+      const siblings = goals.filter(item => !!item.claimedAt === !!goal.claimedAt);
+      if (siblings.length < 2) return;
+      const grip = button('⠿', () => {
+        if (!suppressClick) { moves.hidden = !moves.hidden; grip.setAttribute('aria-expanded', String(!moves.hidden)); }
+      }, 'rg-grip');
+      grip.setAttribute('aria-label', `Reorder ${goal.title}`);
+      grip.setAttribute('aria-describedby', 'rewardOrderHint');
+      grip.setAttribute('aria-expanded', 'false');
+      grip.title = 'Drag to reorder, or click for move buttons'; grip.disabled = busy || loading;
+      const moves = el('div', 'rg-move-buttons'); moves.hidden = true;
+      moves.id = `reward-moves-${goal.id}`; grip.setAttribute('aria-controls', moves.id);
+      const move = delta => {
+        const index = siblings.findIndex(item => item.id === goal.id), other = siblings[index + delta];
+        if (!other) return;
+        const ids = goals.map(item => item.id), from = ids.indexOf(goal.id), to = ids.indexOf(other.id);
+        [ids[from], ids[to]] = [ids[to], ids[from]];
+        return saveOrder(ids, goal.id);
+      };
+      const up = button('↑', () => move(-1), 'rg-move'), down = button('↓', () => move(1), 'rg-move');
+      up.setAttribute('aria-label', 'Move reward up'); down.setAttribute('aria-label', 'Move reward down');
+      up.disabled = busy || loading || siblings[0].id === goal.id;
+      down.disabled = busy || loading || siblings.at(-1).id === goal.id;
+      moves.append(up, down); node.append(grip, moves);
+      grip.addEventListener('keydown', event => {
+        if (['ArrowUp', 'ArrowDown'].includes(event.key)) { event.preventDefault(); move(event.key === 'ArrowUp' ? -1 : 1); }
+      });
+      let gesture = null, frame = null, suppressClick = false;
+      const peers = () => [...node.parentElement.children].filter(item => item.classList.contains('rg-card') && item !== node);
+      function frameMove() {
+        if (!gesture?.placeholder) return;
+        const y = gesture.y;
+        const edge = Math.min(80, win.innerHeight / 5);
+        const scroll = y < edge ? -Math.min(18, (edge - y) / 3) : y > win.innerHeight - edge ? Math.min(18, (y - win.innerHeight + edge) / 3) : 0;
+        if (scroll) win.scrollBy(0, scroll);
+        node.style.setProperty('--drag-top', `${y - gesture.offset}px`);
+        const before = peers().find(item => { const rect = item.getBoundingClientRect(); return y < rect.top + rect.height / 2; });
+        node.parentElement.insertBefore(gesture.placeholder, before || null);
+        frame = win.requestAnimationFrame(frameMove);
+      }
+      function finish(save) {
+        if (!gesture) return;
+        const ended = gesture; gesture = null; dragging = false; cancelDrag = null;
+        win.cancelAnimationFrame(frame);
+        if (grip.hasPointerCapture(ended.pointerId)) grip.releasePointerCapture(ended.pointerId);
+        if (!ended.placeholder) return;
+        const ordered = [...node.parentElement.children].filter(item => item !== node)
+          .map(item => item === ended.placeholder ? goal.id : item.dataset.rewardId).filter(Boolean);
+        node.parentElement.insertBefore(node, ended.placeholder); ended.placeholder.remove();
+        node.classList.remove('is-dragging'); suppressClick = true;
+        if (save) {
+          let index = 0;
+          const ids = goals.map(item => !!item.claimedAt === !!goal.claimedAt ? ordered[index++] : item.id);
+          if (ids.some((id, i) => id !== goals[i].id)) { saveOrder(ids, goal.id); return; }
+        }
+        if (active) { render(); focusGrip(goal.id); }
+      }
+      grip.addEventListener('pointerdown', event => {
+        if (busy || loading || dragging || event.button !== 0 || event.isPrimary === false) return;
+        suppressClick = false; dragging = true;
+        const rect = node.getBoundingClientRect();
+        gesture = { pointerId: event.pointerId, startY: event.clientY, y: event.clientY, offset: event.clientY - rect.top, rect };
+        grip.setPointerCapture(event.pointerId); cancelDrag = () => finish(false);
+      });
+      grip.addEventListener('pointermove', event => {
+        if (!gesture || event.pointerId !== gesture.pointerId) return;
+        gesture.y = event.clientY;
+        if (!gesture.placeholder && Math.abs(event.clientY - gesture.startY) >= 6) {
+          const slot = el('div', 'rg-drop-slot'); slot.style.height = `${gesture.rect.height}px`; slot.setAttribute('aria-hidden', 'true');
+          node.parentElement.insertBefore(slot, node); gesture.placeholder = slot;
+          node.style.setProperty('--drag-width', `${gesture.rect.width}px`);
+          node.style.setProperty('--drag-left', `${gesture.rect.left}px`);
+          node.classList.add('is-dragging'); frameMove();
+        }
+      });
+      grip.addEventListener('pointerup', () => finish(true));
+      grip.addEventListener('pointercancel', () => finish(false));
+      grip.addEventListener('lostpointercapture', () => finish(false));
+      grip.addEventListener('keydown', event => { if (event.key === 'Escape' && gesture) { event.preventDefault(); finish(false); } });
+    }
     function card(goal) {
       const node = el('article', `rg-card${goal.ready ? ' is-ready' : ''}${goal.claimedAt ? ' is-claimed' : ''}`);
+      node.dataset.rewardId = goal.id;
       node.style.setProperty('--reward-color', Logic.COLORS[goal.color]);
       const visual = el('div', 'rg-art'); visual.append(Art.figure(doc, goal.shape, goal.percent, Logic.COLORS[goal.color]));
       visual.append(el('span', 'rg-percent', `${Math.floor(goal.percent)}%`));
@@ -110,7 +221,7 @@
         if (win.confirm(`Remove “${goal.title}”? Its allocated points won't transfer to other rewards. Your task and habit scores stay untouched.`)) mutate(goal, 'delete');
       }, 'btn ghost small rg-remove'));
       for (const control of actions.children) control.disabled = busy || loading;
-      body.append(actions); node.append(visual, body); return node;
+      body.append(actions); node.append(visual, body); reorderControls(node, goal); return node;
     }
     function render() {
       panel.replaceChildren(); panel.classList.add('rg-panel');
@@ -121,7 +232,8 @@
       hero.append(intro, add); panel.append(hero);
       const sharing = goals.filter(goal => !goal.claimedAt && !goal.ready).length;
       panel.append(el('p', 'rg-rules', `New task + habit points are split equally between rewards still filling. Fully funded rewards step out of the split.${sharing > 1 ? ` ${sharing} filling now · ${sharing * 4} new points = 4 each (until one fills).` : ''} Your daily score stays unchanged.`));
-      const status = el('p', 'rg-status', error || (loading ? 'Refreshing your rewards…' : busy ? 'Saving…' : '')); status.setAttribute('role', 'status'); panel.append(status);
+      const status = el('p', 'rg-status', error || (loading ? 'Refreshing your rewards…' : busy ? 'Saving…' : 'Your rewards, your order. Pull ⠿ to move a card, or tap it for arrows.'));
+      status.id = 'rewardOrderHint'; status.setAttribute('role', 'status'); panel.append(status);
       if (error) panel.append(button('Retry loading', () => load()));
       const current = goals.filter(goal => !goal.claimedAt), collected = goals.filter(goal => goal.claimedAt);
       if (!current.length && !loading && !error) {
@@ -135,7 +247,7 @@
       const list = el('div', 'rg-list'); current.forEach(goal => list.append(card(goal))); panel.append(list);
       if (collected.length) {
         const shelf = el('details', 'rg-collected'); shelf.open = true; shelf.append(el('summary', '', `Little victories · ${collected.length} collected`));
-        collected.forEach(goal => shelf.append(card(goal))); panel.append(shelf);
+        const collection = el('div', 'rg-list'); collected.forEach(goal => collection.append(card(goal))); shelf.append(collection); panel.append(shelf);
       }
     }
     function validateGoals(items) {
@@ -149,14 +261,14 @@
       });
     }
     async function load() {
-      if (!active || busy) return;
+      if (!active || busy || dragging) return;
       const token = ++generation; loading = true; error = ''; render();
       try { const result = await send('/api/reward-goals'); if (active && token === generation) goals = validateGoals(result.goals); }
       catch (err) { if (active && token === generation) { error = err.message; if (err.status === 401) onUnauthorized(); } }
       finally { if (active && token === generation) { loading = false; render(); } }
     }
     async function mutate(goal, action) {
-      if (busy || loading) return;
+      if (busy || loading || dragging) return;
       const token = ++generation; busy = true; error = ''; render();
       try {
         await send(`/api/reward-goals/${goal.id}${action === 'delete' ? '' : '/' + action}`, { method: action === 'delete' ? 'DELETE' : 'POST', body: { revision: goal.revision } });
@@ -168,7 +280,7 @@
       finally { if (active && token === generation) { busy = false; render(); } }
     }
     function edit(goal = null, preset = {}) {
-      if (busy || loading || dialog) return;
+      if (busy || loading || dragging || dialog) return;
       returnFocus = doc.activeElement;
       dialog = el('dialog', 'rg-dialog'); dialog.setAttribute('aria-labelledby', 'rewardEditorTitle');
       const form = el('form'), heading = el('h2', '', goal ? 'Edit your reward' : 'A little something for you'); heading.id = 'rewardEditorTitle';
@@ -212,13 +324,13 @@
         finally { if (active && token === generation) { busy = false; save.disabled = false; cancel.disabled = false; render(); } }
       });
     }
-    const refresh = () => { if (active && !doc.hidden && panel.classList.contains('active') && !dialog && !busy) return load(); };
+    const refresh = () => { if (active && !doc.hidden && panel.classList.contains('active') && !dialog && !busy && !dragging) return load(); };
     doc.addEventListener('visibilitychange', refresh); win.addEventListener('focus', refresh);
     win.addEventListener('storage', event => { if (demo && [DEMO_KEY, 'one-ball-habits-demo-v1'].includes(event.key)) refresh(); });
     win.setInterval(refresh, 60000);
     render();
     return { open() { active = true; return load(); }, refresh,
-      close() { active = false; generation++; busy = false; loading = false; goals = []; error = ''; closeDialog(); render(); },
+      close() { active = false; generation++; cancelDrag?.(); busy = false; loading = false; goals = []; error = ''; closeDialog(); render(); },
       resetDemo() { demoStore?.reset(); } };
   }
   return { DEMO_KEY, createDemoStore, mount };

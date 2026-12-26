@@ -90,16 +90,19 @@ test('demo persists goals, safe create retries, revisions, claims and undo witho
   await assert.rejects(request('', 'POST', input()), /quota/); assert.equal(storage.getItem(DEMO_KEY), raw);
 });
 
-test('schema is additive and all six endpoints authenticate before accessing reward data', async t => {
+test('schema preserves existing data and all seven endpoints authenticate before accessing reward data', async t => {
   const queries = []; await initRewardGoalsSchema({ query: async sql => queries.push(sql) });
   assert.match(queries.join(''), /CREATE TABLE IF NOT EXISTS reward_goals/);
-  assert.doesNotMatch(queries.join(''), /DROP (TABLE|COLUMN)|TRUNCATE|UPDATE |DELETE /);
+  assert.doesNotMatch(queries.join(''), /DROP (TABLE|COLUMN)|TRUNCATE|DELETE /);
+  assert.match(queries.join(''), /ADD COLUMN IF NOT EXISTS sort_order INTEGER/);
+  assert.match(queries.join(''), /WHERE goal.id=positions.id AND goal.sort_order IS NULL/);
   assert.match(queries.join(''), /CREATE TABLE IF NOT EXISTS reward_funding/);
   const routes = [], auth = () => {};
   const app = Object.fromEntries(['get','post','patch','delete'].map(method => [method, (path, ...handlers) => routes.push({ path, handlers })]));
   const store = { list: async () => [goal()], create: async value => value, edit: async (_id, value) => value,
-    claim: async (_id, value, undo) => ({ ...value, undo: !!undo }), remove: async () => ({ ok: true }) };
-  registerRewardGoalsRoutes(app, auth, store); assert.equal(routes.length, 6);
+    claim: async (_id, value, undo) => ({ ...value, undo: !!undo }), remove: async () => ({ ok: true }), reorder: async () => [goal()] };
+  registerRewardGoalsRoutes(app, auth, store); assert.equal(routes.length, 7);
+  assert.ok(routes.findIndex(route => route.path === '/api/reward-goals/order') < routes.findIndex(route => route.path === '/api/reward-goals/:id'));
   const response = () => ({ code: 200, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } });
   for (const route of routes) {
     assert.equal(route.handlers[0], auth);
@@ -281,7 +284,56 @@ test('demo upgrades old local rewards in place and saves the split across reload
   assert.equal(bra.goal.earned, 0);
   instant = new Date(NOW.getTime() + 1000); tasks.push(task('new', 12, instant.getTime()));
   const after = await store.request('/api/reward-goals');
-  assert.deepEqual(after.goals.map(g => g.earned), [4, 26, 26]);
+  assert.deepEqual(after.goals.map(g => g.earned), [26, 26, 4]);
   const reloaded = createDemoStore(storage, () => tasks, () => ID, () => instant);
-  assert.deepEqual((await reloaded.request('/api/reward-goals')).goals.map(g => g.earned), [4, 26, 26]);
+  assert.deepEqual((await reloaded.request('/api/reward-goals')).goals.map(g => g.earned), [26, 26, 4]);
+});
+
+test('manual ordering validates a complete, unique set of IDs and rejects stale lists', () => {
+  const goals = rewardSet(), previousIds = goals.map(g => g.id), ids = [...previousIds].reverse();
+  const valid = { ids, previousIds };
+  assert.deepEqual(Logic.validateOrder(valid), { ok: true, value: valid });
+  for (const payload of [null, [], {}, { ...valid, earned: 100 }, { ids: [ID, ID], previousIds: [ID, ID] },
+    { ids: [ID], previousIds }, { ids: ['bad'], previousIds: ['bad'] }, { ids: Array(51).fill(ID), previousIds: [] }]) {
+    assert.equal(Logic.validateOrder(payload).ok, false);
+  }
+  assert.deepEqual(Logic.reorder(goals, valid).value.map(g => g.id), ids);
+  assert.deepEqual(goals.map(g => g.id), previousIds, 'does not mutate source objects');
+  assert.equal(Logic.reorder([...goals].reverse(), valid).ok, true, 'identical retries are safe');
+  assert.equal(Logic.reorder([goals[1], goals[0], goals[2]], valid).ok, false);
+  assert.equal(Logic.reorder(goals.slice(1), valid).ok, false, 'deleted goals are not resurrected');
+  assert.equal(Logic.reorder([...goals, goal()], valid).ok, false, 'new goals are not dropped');
+});
+
+test('demo order survives reload and edits, appends new rewards, and never changes points', async () => {
+  const storage = memory(), goals = rewardSet(), tasks = [task('split', 12)];
+  storage.setItem(DEMO_KEY, JSON.stringify({ goals, funding: Logic.emptyFunding() }));
+  storage.setItem('unrelated', 'keep');
+  const store = createDemoStore(storage, () => tasks, () => ID, () => NOW);
+  const before = (await store.request('/api/reward-goals')).goals;
+  const body = { previousIds: before.map(g => g.id), ids: [goals[2].id, goals[0].id, goals[1].id] };
+  const reorder = () => store.request('/api/reward-goals/order', { method: 'PATCH', body });
+  assert.deepEqual((await reorder()).goals.map(g => g.id), body.ids);
+  assert.deepEqual((await reorder()).goals.map(g => g.id), body.ids);
+  const after = (await store.request('/api/reward-goals')).goals;
+  for (const item of after) assert.deepEqual(item, before.find(g => g.id === item.id));
+  const reloaded = createDemoStore(storage, () => tasks, () => ID, () => NOW);
+  assert.deepEqual((await reloaded.request('/api/reward-goals')).goals, after);
+  await store.request('/api/reward-goals/' + goals[0].id, { method: 'PATCH', body: { revision: 0, title: 'Edited', target: 200, shape: 'clock', color: 'rose' } });
+  assert.deepEqual((await store.request('/api/reward-goals')).goals.map(g => g.id), body.ids);
+  await store.request('/api/reward-goals', { method: 'POST', body: input() });
+  assert.deepEqual((await store.request('/api/reward-goals')).goals.map(g => g.id), [...body.ids, ID]);
+  await assert.rejects(reorder(), error => error.status === 409);
+  assert.equal(storage.getItem('unrelated'), 'keep');
+  const raw = storage.getItem(DEMO_KEY), previousIds = [...body.ids, ID];
+  storage.setItem = () => { throw new Error('quota'); };
+  await assert.rejects(store.request('/api/reward-goals/order', { method: 'PATCH', body: { previousIds, ids: [...previousIds].reverse() } }), /quota/);
+  assert.equal(storage.getItem(DEMO_KEY), raw);
+});
+
+test('display order does not influence future fractional point allocations', () => {
+  const goals = rewardSet(), tasks = [task('first', 0.01)];
+  const state = Logic.syncFunding(Logic.emptyFunding(), goals, tasks, [], NOW);
+  tasks.push(task('next', 0.01));
+  assert.deepEqual(Logic.syncFunding(state, goals, tasks, [], NOW), Logic.syncFunding(state, [...goals].reverse(), tasks, [], NOW));
 });

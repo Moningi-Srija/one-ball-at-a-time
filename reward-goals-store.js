@@ -28,6 +28,14 @@ async function initRewardGoalsSchema(client) {
       singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
       state JSONB NOT NULL CHECK (jsonb_typeof(state) = 'object')
     )`);
+  // Preserve the existing display order when adding manual ordering. Only new
+  // columns are backfilled; later schema initialization never resets a saved order.
+  await client.query(`ALTER TABLE reward_goals ADD COLUMN IF NOT EXISTS sort_order INTEGER;
+    WITH positions AS (
+      SELECT id, (ROW_NUMBER() OVER (ORDER BY created_at DESC, id) - 1)::integer AS position FROM reward_goals
+    ) UPDATE reward_goals AS goal SET sort_order=positions.position FROM positions
+      WHERE goal.id=positions.id AND goal.sort_order IS NULL;
+    ALTER TABLE reward_goals ALTER COLUMN sort_order SET NOT NULL`);
 }
 function createRewardGoalsStore(pool, now = () => new Date()) {
   async function transaction(action) {
@@ -37,7 +45,7 @@ function createRewardGoalsStore(pool, now = () => new Date()) {
       // A split affects every active goal. Serialize all reward operations, not
       // just the edited row, using the existing stores' advisory-lock pattern.
       await client.query("SELECT pg_advisory_xact_lock(hashtext('reward-funding'))");
-      const rows = await client.query(`SELECT ${FIELDS} FROM reward_goals ORDER BY created_at DESC, id`);
+      const rows = await client.query(`SELECT ${FIELDS} FROM reward_goals ORDER BY sort_order, created_at DESC, id`);
       const goals = rows.rows.map(map), saved = await client.query('SELECT state FROM reward_funding WHERE singleton = TRUE');
       const { tasks, marks } = await sources(client);
       const instant = now(), previous = saved.rows[0]?.state;
@@ -75,6 +83,16 @@ function createRewardGoalsStore(pool, now = () => new Date()) {
     async list() {
       return transaction(context => context.goals.map(goal => present(context, goal)));
     },
+    async reorder(payload) {
+      const input = checked(Logic.validateOrder(payload));
+      return transaction(async context => {
+        const ordered = Logic.reorder(context.goals, input);
+        if (!ordered.ok) throw new RewardGoalError(409, ordered.error);
+        await context.client.query(`UPDATE reward_goals AS goal SET sort_order=ordered.position::integer - 1
+          FROM unnest($1::uuid[]) WITH ORDINALITY AS ordered(id,position) WHERE goal.id=ordered.id`, [input.ids]);
+        return ordered.value.map(goal => present(context, goal));
+      });
+    },
     async create(payload) {
       const input = checked(Logic.validate(payload));
       return transaction(async context => {
@@ -87,8 +105,9 @@ function createRewardGoalsStore(pool, now = () => new Date()) {
         if (goals.length >= Logic.MAX_GOALS) throw new RewardGoalError(409, `Keep up to ${Logic.MAX_GOALS} rewards.`);
         const start = Logic.startDetails(input.timeZone, marks, instant);
         const result = await client.query(`INSERT INTO reward_goals
-          (id,title,target,shape,color,time_zone,start_date,baseline_habits,created_at,creation_payload)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10::jsonb) RETURNING ${FIELDS}`,
+          (id,title,target,shape,color,time_zone,start_date,baseline_habits,created_at,creation_payload,sort_order)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10::jsonb,
+            (SELECT COALESCE(MAX(sort_order),-1)+1 FROM reward_goals)) RETURNING ${FIELDS}`,
         [input.id,input.title,input.target,input.shape,input.color,input.timeZone,start.startDate,JSON.stringify(start.baselineHabits),start.createdAt,JSON.stringify(input)]);
         return present(context, map(result.rows[0]));
       });

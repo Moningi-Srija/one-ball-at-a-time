@@ -8,6 +8,16 @@
 .rg-list { display: grid; gap: 20px; }
 .rg-card { display: grid; grid-template-columns: 240px 1fr; gap: 34px; padding: 28px 38px 28px 24px; background: #fffdfef5; border: 1px solid #ead6e1; border-radius: 24px; box-shadow: 0 8px 24px #783b6510; position: relative; overflow: hidden; }
 .rg-card::before { content: ''; position: absolute; left: 0; top: 25px; bottom: 25px; width: 4px; border-radius: 0 4px 4px 0; background: var(--reward-color); }
+.rg-grip { position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; border: 0; border-radius: 12px; color: #a26f89; background: transparent; font-size: 26px; line-height: 1; cursor: grab; touch-action: none; user-select: none; }
+.rg-grip:hover, .rg-grip:focus-visible { background: #f8eaf1; color: #9f3e6b; }
+.rg-grip:disabled { cursor: wait; opacity: .4; }
+.rg-move-buttons { position: absolute; right: 10px; top: 48px; display: flex; gap: 4px; padding: 4px; background: #fff8fc; border: 1px solid #e8ccdc; border-radius: 12px; box-shadow: 0 4px 14px #783b6520; z-index: 2; }
+.rg-move-buttons[hidden] { display: none; }
+.rg-move { width: 40px; height: 40px; border: 0; border-radius: 8px; background: #f8eaf1; color: #82556c; font-size: 20px; cursor: pointer; }
+.rg-move:disabled { opacity: .35; cursor: default; }
+.rg-card.is-dragging { position: fixed; top: var(--drag-top); left: var(--drag-left); width: var(--drag-width); margin: 0; z-index: 10000; opacity: .92; box-shadow: 0 16px 50px #783b6540; border-color: #c56593; pointer-events: none; }
+.rg-card.is-dragging .rg-grip { cursor: grabbing; }
+.rg-drop-slot { border: 2px dashed #d99ab9; background: #f9e8f280; border-radius: 24px; box-sizing: border-box; }
 .rg-art { display: grid; place-items: center; align-self: center; position: relative; min-height: 234px; isolation: isolate; }
 .rg-art::before { content: ''; z-index: -1; position: absolute; inset: 12px 0; background: color-mix(in srgb, var(--reward-color) 12%, white); border-radius: 48% 52% 44% 56% / 51% 41% 59% 49%; transform: rotate(-7deg); }
 .rg-art::after { content: '✧'; position: absolute; right: 10px; top: 5px; color: var(--reward-color); font-size: 30px; }
@@ -31,7 +41,7 @@
 .rg-actions .rg-remove { border-color: transparent; color: var(--text-dim); }
 .rg-card.is-ready { border-color: color-mix(in srgb, var(--reward-color) 55%, white); }
 .rg-card.is-ready .rg-art::after { animation: rg-sparkle 2s ease-in-out infinite; }
-.rg-card.is-claimed { background: #fffafdf0; margin-top: 16px; }
+.rg-card.is-claimed { background: #fffafdf0; }
 .rg-card.is-claimed .rg-liquid, .rg-card.is-claimed .rg-image-level, .rg-card.is-claimed .rg-wave, .rg-card.is-claimed .rg-art::after { animation: none; }
 .rg-collected { margin-top: 30px; }
 .rg-collected summary { cursor: pointer; font: 500 18px var(--serif); color: var(--rg-ink); padding: 10px 0; }
