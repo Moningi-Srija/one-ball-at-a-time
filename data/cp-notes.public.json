@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T18:16:26.244Z",
+  "generatedAt": "2026-12-26T18:27:45.413Z",
   "notes": [
     {
       "id": "DP037",
@@ -4403,6 +4403,19 @@
       ],
       "code": null,
       "language": null,
+      "sourceUrl": "https://leetcode.com/problems/partition-array-for-maximum-xor-and-and/"
+    },
+    {
+      "id": "sum-xor-common-bits",
+      "title": "Why is x + y = total + 2 × wanted? Is wanted the same as y?",
+      "takeaway": "Fix B. Let x = XOR(A) and y = XOR(C). Then total = x ^ y marks the bits set in exactly one of them. wanted = x & y marks the bits set in both. Each shared bit contributes its value twice, so x + y = total + 2 × wanted.",
+      "details": "Weekly 460 Q4 · Split every index outside B between A and C. Their combined XOR, total, stays fixed. To recover all of y, use total ^ x. To keep only the 1s that x shares with y, use x & ~total.\n\nWhy does that mask work? Look at one bit of total:\n• 1: the count of 1s outside B is odd. The bits in x and y differ (01 or 10). That bit contributes once, already in total.\n• 0: the count is even. The bits agree (00 or 11). Keep the bit from x: a 1 means both have it, so count its value twice. A 0 contributes nothing.\n\nExample: x = 1101 (13), y = 0111 (7). Their XOR is 1010 (10). In the low four bits, ~total is 0101. So wanted = 1101 & 0101 = 0101 (5), not 7. The shared bits are worth 4 and 1. Check: 13 + 7 = 10 + 2 × (4 + 1) = 20.\n\nThe score is AND(B) + total + 2 × wanted. For this B, the first two terms are fixed. Maximize x & ~total over achievable values of x.",
+      "tags": [
+        "bit-manipulation",
+        "math"
+      ],
+      "code": "// Given x = XOR(A), total = XOR of all elements outside B.\nint y = total ^ x;         // XOR(C)\nint wanted = x & ~total;   // same as x & y\n// andB is AND(B), or 0 if B is empty.\nlong long score = 1LL * andB + total + 2LL * wanted;",
+      "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/partition-array-for-maximum-xor-and-and/"
     }
   ]
