@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T18:55:45.998Z",
+  "generatedAt": "2026-12-26T19:17:38.318Z",
   "notes": [
     {
       "id": "DP037",
@@ -4444,6 +4444,20 @@
       "code": null,
       "language": null,
       "sourceUrl": null
+    },
+    {
+      "id": "xor-triplets-constructive-proof",
+      "title": "XOR triplets: how do I prove every value in the range is possible?",
+      "takeaway": "A constructive proof gives a legal example for any target. In LeetCode 3513, first bound the XOR using the largest input. Then build each target with exactly three values. To turn 16 ^ 1 into three picks without using 0, write 1 as 2 ^ 3. The extra bit cancels.",
+      "details": "The array contains 1 through n in some order. We may repeat indices, and we can sort the chosen indices because XOR ignores order.\n\nLet p be the largest power of two ≤ n. No XOR can reach 2p: all inputs are smaller than 2p and XOR has no carry. For n ≥ 3, here is how to hit every target t below 2p:\n• t = 0: use 1 ^ 2 ^ 3.\n• 1 ≤ t ≤ n: use t ^ t ^ t.\n• n < t < 2p: take p for the highest bit. The rest is r = t − p, with 1 ≤ r < p. Choose a = 1 unless r = 1, then choose a = 2. Set b = r ^ a. Now p ^ a ^ b = t.\n\nWhy are the picks legal? The last case only arises when p ≥ 4. Both a and r are below p, so their XOR is below p too. Choosing a different from r keeps b nonzero.\n\nFor n = 16: 29 = 16 ^ 8 ^ 5 by grouping bits. The tricky case is 17 = 16 ^ 2 ^ 3. There are 32 results, 0 through 31. The code finds the first power of two strictly greater than n.\n\nFor n = 1 or 2, every triple has a repeated value. Two copies cancel, so only the n original values occur.",
+      "tags": [
+        "bit-manipulation",
+        "math",
+        "counting"
+      ],
+      "code": "class Solution {\npublic:\n    int uniqueXorTriplets(vector<int>& nums) {\n        int n = nums.size();\n        if (n <= 2) return n;\n\n        int ans = 1;\n        while (ans <= n) ans <<= 1;\n        return ans;\n    }\n};",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/number-of-unique-xor-triplets-i/"
     }
   ]
 }
