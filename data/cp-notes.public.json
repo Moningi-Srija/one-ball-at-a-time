@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T18:40:55.434Z",
+  "generatedAt": "2026-12-26T17:52:03.943Z",
   "notes": [
     {
       "id": "DP037",
@@ -4332,6 +4332,20 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://leetcode.com/problems/minimum-jumps-to-reach-end-via-prime-teleportation/"
+    },
+    {
+      "id": "dp-subset-sum-xor-balance",
+      "title": "Subset DP: should I track the sum, XOR, or balance?",
+      "takeaway": "What information about my previous selections matters for future decisions? After the first i elements, try dp[i][sum] for subset sum, dp[i][xorValue] for subset XOR, or dp[i][diff] for the gap between two groups.",
+      "details": "Can the remaining choices tell two selections apart? After processing [5, 3, 6], picking [5] or [3, 6] gives the same XOR because 3 ^ 6 = 5. If only the final XOR matters, both selections can share dp[3][5]. For subset sum they differ: 5 versus 9. If you must pick exactly k elements, their different pick counts matter too.\n\nFor balance, diff = left sum − right sum works when the gap alone matters. Before allocating a table, count the possible values: b-bit nonnegative numbers can give up to 2^b XOR values per row.",
+      "tags": [
+        "dynamic-programming",
+        "state-design",
+        "bit-manipulation"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": null
     }
   ]
 }
