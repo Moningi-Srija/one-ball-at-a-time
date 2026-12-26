@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T18:27:45.413Z",
+  "generatedAt": "2026-12-26T18:31:25.056Z",
   "notes": [
     {
       "id": "DP037",
@@ -4415,6 +4415,19 @@
         "math"
       ],
       "code": "// Given x = XOR(A), total = XOR of all elements outside B.\nint y = total ^ x;         // XOR(C)\nint wanted = x & ~total;   // same as x & y\n// andB is AND(B), or 0 if B is empty.\nlong long score = 1LL * andB + total + 2LL * wanted;",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/partition-array-for-maximum-xor-and-and/"
+    },
+    {
+      "id": "and-distributes-over-xor",
+      "title": "Can I mask each number before XORing? Why does that work?",
+      "takeaway": "AND distributes over XOR: (a ^ b) & mask = (a & mask) ^ (b & mask). You can apply the same mask before or after XORing the chosen numbers. The mask changes which bits count, not which numbers you choose.",
+      "details": "Proof: look at one bit of the mask. Call the corresponding input bits a and b.\n• Mask bit 0: the left side clears the XOR result. The right side clears both inputs first, so 0 ^ 0 = 0.\n• Mask bit 1: the left side keeps a ^ b. The right side keeps both inputs, so it also gives a ^ b.\nThe two sides agree at every bit. Repeat the identity for any number of inputs.\n\nWeekly 460 Q4: fix B. Let total be the XOR of everything outside B and mask = ~total. We want to maximize XOR(A) & mask. Mask every candidate, then choose a subset A with the largest XOR of its masked values. Unchosen indices go to C. XORing all the masked values always gives total & ~total = 0.\n\nExample: outside B we have [9, 4, 7]. Their XOR is 10 (1010), so the low four mask bits are 0101. The masked values are [1, 4, 5]. Choosing A = [9, 4] gives 1 ^ 4 = 5. Choosing all three gives 1 ^ 4 ^ 5 = 0.",
+      "tags": [
+        "bit-manipulation",
+        "math"
+      ],
+      "code": "// Same mask, same chosen elements, either order.\nint after = (a ^ b ^ c) & mask;\nint before = (a & mask) ^ (b & mask) ^ (c & mask);\nassert(after == before);",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/partition-array-for-maximum-xor-and-and/"
     }
