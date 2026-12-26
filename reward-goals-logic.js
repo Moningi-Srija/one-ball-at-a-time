@@ -1,0 +1,177 @@
+(function attach(root, factory) {
+  const api = factory(typeof module !== 'undefined' && module.exports ? require('./habits-logic') : root.HabitsLogic);
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.RewardGoalsLogic = api;
+})(typeof window !== 'undefined' ? window : null, function (Habits) {
+  const SHAPES = Object.freeze({ clock: 'Alarm clock', cake: 'Lava cake', sports_bra: 'Racerback sports bra', gift: 'Gift', book: 'Book', headphones: 'Headphones', trip: 'Little getaway' });
+  const COLORS = Object.freeze({ rose: '#d34b83', lavender: '#9066ce', mint: '#389e89', apricot: '#e69451', sky: '#478fca' });
+  const MAX_GOALS = 50;
+  const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+  const revision = value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER;
+  const round = value => Math.round((value + Number.EPSILON) * 100) / 100;
+  const invalid = error => ({ ok: false, error });
+  function validate(payload, mode = 'create') {
+    const fields = mode === 'create' ? ['id', 'title', 'target', 'shape', 'color', 'timeZone']
+      : mode === 'edit' ? ['revision', 'title', 'target', 'shape', 'color'] : ['revision'];
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload) || Object.keys(payload).some(key => !fields.includes(key))) return invalid('Invalid reward details.');
+    if (mode === 'create' && !uuid(payload.id)) return invalid('Invalid reward ID.');
+    if (mode !== 'create' && !revision(payload.revision)) return invalid('Reload this reward before changing it.');
+    if (mode === 'action') return { ok: true, value: { revision: payload.revision } };
+    if (typeof payload.title !== 'string' || !payload.title.trim() || payload.title.trim().length > 120 || /[\u0000-\u001f\u007f]/.test(payload.title)) return invalid('Give your reward a name of up to 120 characters.');
+    if (typeof payload.target !== 'number' || !Number.isFinite(payload.target) || payload.target <= 0 || payload.target > 1000000 || round(payload.target) !== payload.target) return invalid('Choose a points target from 0.01 to 1,000,000 (up to two decimal places).');
+    if (!Object.hasOwn(SHAPES, payload.shape) || !Object.hasOwn(COLORS, payload.color)) return invalid('Choose a figure and colour from the list.');
+    const value = { title: payload.title.trim(), target: payload.target, shape: payload.shape, color: payload.color };
+    if (mode === 'create') {
+      if (typeof payload.timeZone !== 'string' || payload.timeZone.length > 100) return invalid('Choose a valid time zone.');
+      try { Habits.dateKeyInTimeZone(new Date(), payload.timeZone); } catch { return invalid('Choose a valid time zone.'); }
+      Object.assign(value, { id: payload.id.toLowerCase(), timeZone: payload.timeZone });
+    } else value.revision = payload.revision;
+    return { ok: true, value };
+  }
+  function startDetails(timeZone, marks, now = new Date()) {
+    const startDate = Habits.dateKeyInTimeZone(now, timeZone);
+    return { createdAt: now.toISOString(), startDate,
+      baselineHabits: Habits.rewardForDay(marks, startDate).completedHabits };
+  }
+  const cents = value => Math.round(value * 100);
+  const total = balance => balance.task + balance.habit;
+  function emptyFunding() { return { version: 2, cursor: 0, balances: {}, sources: {} }; }
+  function balanceFor(state, id) { return state.balances[id] ||= { task: 0, habit: 0, carry: 0 }; }
+  function credit(state, id, kind, amount, legacy = false) {
+    const balance = balanceFor(state, id);
+    balance[kind] += amount;
+    if (legacy) balance.carry += amount;
+    if (balance[kind] < 0 || balance.carry < 0) throw new Error('Reward allocation is inconsistent. Nothing was saved.');
+  }
+  function eligible(goal, source, now) {
+    if (source.kind === 'task') return source.at >= new Date(goal.createdAt).getTime();
+    return source.date >= goal.startDate && source.date <= Habits.dateKeyInTimeZone(now, goal.timeZone)
+      && !(source.date === goal.startDate && goal.baselineHabits.includes(source.habitId));
+  }
+  function pointSources(tasks, marks, goals, now) {
+    const found = new Map(), seen = new Set();
+    for (const task of tasks) {
+      if (!task || task.id == null || seen.has(String(task.id))) continue;
+      seen.add(String(task.id));
+      if (!Number.isFinite(task.completedAt) || task.completedAt > now.getTime()
+        || !Number.isFinite(task.points) || task.points < 0 || task.points > 100) continue;
+      const key = `task:${task.id}`;
+      found.set(key, { key, kind: 'task', value: cents(task.points), at: task.completedAt, signature: String(task.completedAt) });
+    }
+    const today = goals.map(g => Habits.dateKeyInTimeZone(now, g.timeZone)).sort().at(-1) || Habits.dateKeyInTimeZone(now, 'UTC');
+    const weights = Object.fromEntries(Habits.HABITS.map(habit => [habit.id, cents(habit.points)]));
+    for (const mark of marks) {
+      if (!mark.completed || mark.date > today || !Object.hasOwn(weights, mark.habitId)) continue;
+      const key = `habit:${mark.date}:${mark.habitId}`;
+      found.set(key, { key, kind: 'habit', value: weights[mark.habitId], date: mark.date, habitId: mark.habitId,
+        at: Date.parse(`${mark.date}T12:00:00Z`), signature: mark.date });
+    }
+    return found;
+  }
+  // Integer hundredths avoid creating points through rounding. At most one extra
+  // hundredth goes to a reward per split, with the recipient rotating next time.
+  function allocate(state, candidates, source, amount) {
+    const parts = [];
+    let left = amount;
+    while (left > 0) {
+      const active = candidates.filter(g => !g.claimedAt && total(balanceFor(state, g.id)) < cents(g.target))
+        .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+      if (!active.length) { parts.push({ amount: left, allocations: {} }); break; }
+      const room = Math.min(...active.map(g => cents(g.target) - total(balanceFor(state, g.id))));
+      const each = Math.min(Math.floor(left / active.length), room), allocations = {};
+      if (each > 0) {
+        for (const goal of active) allocations[goal.id] = each;
+      } else {
+        const start = state.cursor % active.length;
+        for (let i = 0; i < left; i++) allocations[active[(start + i) % active.length].id] = 1;
+        state.cursor = (start + left) % active.length;
+      }
+      const used = Object.values(allocations).reduce((sum, value) => sum + value, 0);
+      for (const [id, value] of Object.entries(allocations)) credit(state, id, source.kind, value);
+      parts.push({ amount: used, allocations }); left -= used;
+    }
+    return parts;
+  }
+  // Undo the latest portions of this source, never fund a different goal with a
+  // deleted/unticked point. Claimed receipts remain frozen until the claim is undone.
+  function reduceSource(state, source, amount) {
+    let left = amount;
+    while (left > 0 && source.parts.length) {
+      const part = source.parts.at(-1), removed = Math.min(left, part.amount), keep = part.amount - removed;
+      const next = {}, ids = Object.keys(part.allocations);
+      for (const id of ids) next[id] = part.legacy ? Math.round(part.allocations[id] * keep / part.amount)
+        : Math.floor(part.allocations[id] * keep / part.amount);
+      if (!part.legacy && ids.length) {
+        let extra = keep - Object.values(next).reduce((sum, value) => sum + value, 0);
+        ids.sort((a, b) => (part.allocations[b] * keep % part.amount) - (part.allocations[a] * keep % part.amount) || a.localeCompare(b));
+        for (let i = 0; i < extra; i++) next[ids[i]]++;
+      }
+      for (const id of ids) credit(state, id, source.kind, next[id] - part.allocations[id], part.legacy);
+      if (keep) { part.amount = keep; part.allocations = next; } else source.parts.pop();
+      left -= removed;
+    }
+    if (left) throw new Error('Reward source history is inconsistent. Nothing was saved.');
+  }
+  function syncFunding(previous, goals, tasks, marks, now = new Date()) {
+    const sources = pointSources(tasks, marks, goals, now);
+    if (!previous) {
+      // Preserve the old preview's balances once. Only future points are split;
+      // old source links are retained so corrections still work after migration.
+      const state = emptyFunding();
+      for (const source of sources.values()) {
+        const allocations = {};
+        for (const goal of goals.filter(g => eligible(g, source, now))) {
+          allocations[goal.id] = source.value; credit(state, goal.id, source.kind, source.value, true);
+        }
+        state.sources[source.key] = { kind: source.kind, signature: source.signature, value: source.value,
+          parts: source.value ? [{ amount: source.value, allocations, legacy: true }] : [] };
+      }
+      goals.forEach(g => balanceFor(state, g.id));
+      return state;
+    }
+    if (previous.version !== 2 || !previous.balances || !previous.sources || !Number.isSafeInteger(previous.cursor)) throw new Error('Could not read reward allocations. Nothing was overwritten.');
+    const state = JSON.parse(JSON.stringify(previous));
+    goals.forEach(g => balanceFor(state, g.id));
+    for (const [key, source] of Object.entries(state.sources)) {
+      if (!sources.has(key) || sources.get(key).signature !== source.signature) {
+        reduceSource(state, source, source.value); delete state.sources[key];
+      }
+    }
+    const ordered = [...sources.values()].sort((a, b) => a.at - b.at || a.key.localeCompare(b.key));
+    // Settle all corrections before distributing new work, even if a newly
+    // logged task has an earlier completion time than the corrected source.
+    for (const source of ordered) {
+      const entry = state.sources[source.key];
+      if (entry && source.value < entry.value) {
+        reduceSource(state, entry, entry.value - source.value); entry.value = source.value;
+      }
+    }
+    for (const source of ordered) {
+      const entry = state.sources[source.key] ||= { kind: source.kind, signature: source.signature, value: 0, parts: [] };
+      const delta = source.value - entry.value;
+      if (delta > 0) entry.parts.push(...allocate(state, goals.filter(g => eligible(g, source, now)), source, delta));
+      entry.value = source.value;
+    }
+    return state;
+  }
+  function presentFunded(goal, funding) {
+    const { baselineHabits, creationPayload, ...publicGoal } = goal;
+    const balance = funding.balances[goal.id] || { task: 0, habit: 0, carry: 0 };
+    const earned = goal.claimedAt ? goal.claimedPoints : total(balance) / 100;
+    return { ...publicGoal, earned, remaining: Math.max(0, round(goal.target - earned)), percent: Math.min(100, earned / goal.target * 100),
+      ready: earned >= goal.target, taskPoints: balance.task / 100, habitPoints: balance.habit / 100, carriedPoints: balance.carry / 100 };
+  }
+  function sameCreate(left, right) { return Object.keys(left).every(key => left[key] === right?.[key]); }
+  function suggestedShape(title) {
+    const text = title.toLowerCase();
+    if (/clock|alarm|watch/.test(text)) return 'clock';
+    if (/cake|choco|dessert|lava/.test(text)) return 'cake';
+    if (/racerback|sports?\s*bra/.test(text)) return 'sports_bra';
+    if (/headphone|earphone|earbud/.test(text)) return 'headphones';
+    if (/book|novel|kindle/.test(text)) return 'book';
+    if (/trip|travel|holiday|getaway/.test(text)) return 'trip';
+    return 'gift';
+  }
+  return { SHAPES, COLORS, MAX_GOALS, uuid, round, validate, startDetails, sameCreate, suggestedShape,
+    emptyFunding, syncFunding, presentFunded };
+});

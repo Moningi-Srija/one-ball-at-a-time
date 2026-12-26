@@ -7,6 +7,8 @@ const pgSession = require('connect-pg-simple')(session);
 const db = require('./db');
 const { createProgressStore } = require('./progress-store');
 const { registerProgressRoutes } = require('./progress-routes');
+const { createRewardGoalsStore } = require('./reward-goals-store');
+const { registerRewardGoalsRoutes } = require('./reward-goals-routes');
 const { createLaptopStore } = require('./laptop-store');
 const { registerLaptopRoutes } = require('./laptop-routes');
 const { createDailyGrowthStore } = require('./daily-growth-store');
@@ -501,6 +503,7 @@ app.delete('/api/focus-sessions/:id', requireAuth, async (req, res) => {
 });
 
 registerProgressRoutes(app, requireAuth, createProgressStore(db.pool));
+registerRewardGoalsRoutes(app, requireAuth, createRewardGoalsStore(db.pool));
 registerLaptopRoutes(app, requireAuth, createLaptopStore(db.pool));
 registerDailyGrowthRoutes(app, requireAuth, createDailyGrowthStore(db.pool));
 registerHabitsRoutes(app, requireAuth, createHabitsStore(db.pool));
@@ -517,6 +520,7 @@ app.get(['/', '/index.html', '/demo'], sendIndex);
 app.get('/demo/', (req, res) => res.redirect(308, '/demo'));
 app.get('/style.css', (req, res) => res.sendFile(path.join(__dirname, 'style.css')));
 app.get('/studio-theme.css', (req, res) => res.sendFile(path.join(__dirname, 'studio-theme.css')));
+app.get('/reward-goals.css', (req, res) => res.sendFile(path.join(__dirname, 'reward-goals.css')));
 app.get('/cp-discovery.css', (req, res) => res.sendFile(path.join(__dirname, 'cp-discovery.css')));
 app.get('/studio-charts.js', (req, res) => res.sendFile(path.join(__dirname, 'studio-charts.js')));
 app.get('/app.js', (req, res) => res.sendFile(path.join(__dirname, 'app.js')));
@@ -528,7 +532,7 @@ app.get('/cp-notebook.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-n
 app.get('/cp-learning.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-learning.js')));
 app.get('/cp-sync-logic.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-sync-logic.js')));
 app.get('/cp-progress-sync.js', (req, res) => res.sendFile(path.join(__dirname, 'cp-progress-sync.js')));
-for (const file of ['day-plan-logic.js', 'day-plan.js', 'progress-logic.js', 'progress-rewards.js', 'progress-floating.js', 'progress.js', 'laptop-logic.js', 'laptop.js', 'focus-sound.js', 'daily-growth-logic.js', 'daily-growth.js', 'habits-logic.js', 'habits.js', 'widget-collections.js']) {
+for (const file of ['day-plan-logic.js', 'day-plan.js', 'progress-logic.js', 'progress-rewards.js', 'progress-floating.js', 'progress.js', 'laptop-logic.js', 'laptop.js', 'focus-sound.js', 'daily-growth-logic.js', 'daily-growth.js', 'habits-logic.js', 'habits.js', 'widget-collections.js', 'reward-goals-logic.js', 'reward-goals-art.js', 'reward-goals.js']) {
   app.get(`/${file}`, (req, res) => res.sendFile(path.join(__dirname, file)));
 }
 // Only the validated, privacy-filtered export is served. Never expose the master file.

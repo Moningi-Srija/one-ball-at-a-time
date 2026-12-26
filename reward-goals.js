@@ -1,0 +1,225 @@
+(function attach(root, factory) {
+  const common = typeof module !== 'undefined' && module.exports;
+  const api = factory(common ? require('./reward-goals-logic') : root.RewardGoalsLogic,
+    common ? require('./habits-logic') : root.HabitsLogic, common ? require('./reward-goals-art') : root.RewardGoalsArt);
+  if (common) module.exports = api;
+  if (root) root.RewardGoalsUI = api;
+})(typeof window !== 'undefined' ? window : null, function (Logic, Habits, Art) {
+  const DEMO_KEY = 'one-ball-reward-goals-demo-v1';
+  const fail = (status, message) => Object.assign(new Error(message), { status });
+  const checked = result => { if (!result.ok) throw fail(400, result.error); return result.value; };
+  const number = value => Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  function createDemoStore(storage, getTasks, uuid, now = () => new Date()) {
+    const marks = () => {
+      const raw = storage.getItem('one-ball-habits-demo-v1');
+      return raw ? checked(Habits.validateMarks(JSON.parse(raw).marks)) : [];
+    };
+    function read() {
+      const raw = storage.getItem(DEMO_KEY);
+      if (raw) {
+        const state = JSON.parse(raw);
+        if (!Array.isArray(state.goals)) throw new Error('Could not read demo rewards. Nothing was overwritten.');
+        return state;
+      }
+      const instant = now(), weekAgo = new Date(instant.getTime() - 7 * 86400000);
+      const goals = [
+        { title: 'A really good alarm clock', target: 200, shape: 'clock', color: 'rose' },
+        { title: 'Chocolate lava cake', target: 50, shape: 'cake', color: 'apricot' },
+        { title: 'Pink racerback sports bra', target: 200, shape: 'sports_bra', color: 'rose' },
+      ].map(item => ({ ...item, id: uuid(), timeZone: 'UTC', ...Logic.startDetails('UTC', [], weekAgo), revision: 0, claimedAt: null, claimedPoints: null }));
+      const state = { goals, funding: Logic.emptyFunding() }; storage.setItem(DEMO_KEY, JSON.stringify(state)); return state;
+    }
+    return {
+      async request(path, { method = 'GET', body } = {}) {
+        const state = read(), tasks = getTasks(), checkins = marks(), instant = now();
+        state.funding = Logic.syncFunding(state.funding, state.goals, tasks, checkins, instant);
+        const project = goal => Logic.presentFunded(goal, state.funding);
+        const match = /^\/api\/reward-goals(?:\/([^/]+)(?:\/(claim|unclaim))?)?$/.exec(path);
+        if (!match) throw fail(404, 'Unknown reward request.');
+        const [, id, action] = match;
+        if (!id && method === 'GET') {
+          storage.setItem(DEMO_KEY, JSON.stringify(state)); return { goals: state.goals.map(project) };
+        }
+        let goal = state.goals.find(item => item.id === id), response;
+        if (!id && method === 'POST') {
+          const input = checked(Logic.validate(body));
+          const existing = state.goals.find(item => item.id === input.id);
+          if (existing) {
+            if (!Logic.sameCreate(input, existing.creationPayload)) throw fail(409, 'This reward ID was used for different details.');
+            storage.setItem(DEMO_KEY, JSON.stringify(state)); return { goal: project(existing) };
+          }
+          if (state.goals.length >= Logic.MAX_GOALS) throw fail(409, 'You have reached the reward limit.');
+          goal = { ...input, ...Logic.startDetails(input.timeZone, checkins, instant), creationPayload: input, revision: 0, claimedAt: null, claimedPoints: null };
+          state.goals.unshift(goal); response = { goal: project(goal) };
+        } else {
+          if (!goal) throw fail(404, 'This reward was removed.');
+          const input = checked(Logic.validate(body, method === 'PATCH' ? 'edit' : 'action'));
+          if (goal.revision !== input.revision) throw fail(409, 'This reward changed elsewhere. Reload and try again.');
+          if (method === 'PATCH' && !action) {
+            if (goal.claimedAt) throw fail(409, 'Undo the claim before editing this reward.');
+            Object.assign(goal, input, { revision: goal.revision + 1 }); response = { goal: project(goal) };
+          } else if (method === 'POST' && action) {
+            const current = project(goal), undo = action === 'unclaim';
+            if (!undo && !current.ready) throw fail(409, 'Keep going—this reward has not reached its target yet.');
+            if (!!goal.claimedAt !== !undo) Object.assign(goal, { claimedAt: undo ? null : instant.toISOString(), claimedPoints: undo ? null : current.earned, revision: goal.revision + 1 });
+            response = { goal: project(goal) };
+          } else if (method === 'DELETE' && !action) { state.goals = state.goals.filter(item => item.id !== id); response = { ok: true }; }
+          else throw fail(400, 'Unknown reward action.');
+        }
+        storage.setItem(DEMO_KEY, JSON.stringify(state)); return response;
+      },
+      reset() { storage.removeItem(DEMO_KEY); },
+    };
+  }
+  function mount({ document: doc, demo, request, getDemoTasks, toast = () => {}, onUnauthorized = () => {} }) {
+    const win = doc.defaultView, panel = doc.getElementById('tab-rewards');
+    const uuid = () => win.crypto.randomUUID();
+    const demoStore = demo ? createDemoStore({ getItem: key => win.localStorage.getItem(key),
+      setItem: (key, value) => win.localStorage.setItem(key, value), removeItem: key => win.localStorage.removeItem(key) }, getDemoTasks, uuid) : null;
+    const send = demoStore ? demoStore.request : request;
+    let goals = [], active = false, loading = false, busy = false, generation = 0, error = '', dialog = null, returnFocus = null;
+    const el = (tag, cls, text) => { const node = doc.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
+    const button = (label, action, cls = 'btn ghost small') => { const node = el('button', cls, label); node.type = 'button'; node.addEventListener('click', action); return node; };
+    function closeDialog() { dialog?.remove(); dialog = null; returnFocus?.focus(); returnFocus = null; }
+    function card(goal) {
+      const node = el('article', `rg-card${goal.ready ? ' is-ready' : ''}${goal.claimedAt ? ' is-claimed' : ''}`);
+      node.style.setProperty('--reward-color', Logic.COLORS[goal.color]);
+      const visual = el('div', 'rg-art'); visual.append(Art.figure(doc, goal.shape, goal.percent, Logic.COLORS[goal.color]));
+      visual.append(el('span', 'rg-percent', `${Math.floor(goal.percent)}%`));
+      const body = el('div', 'rg-card-body');
+      body.append(el('p', 'rg-eyebrow', goal.claimedAt ? 'COLLECTED · A PROMISE KEPT' : goal.ready ? 'IT’S YOUR MOMENT' : 'A LITTLE CLOSER, EVERY DAY'));
+      body.append(el('h3', '', goal.title));
+      const count = el('p', 'rg-points'); count.append(el('strong', '', number(goal.earned)), el('span', '', ` / ${number(goal.target)} points`));
+      body.append(count, el('p', 'rg-next', goal.claimedAt ? 'Enjoy it. You made this happen.' : goal.ready ? 'Your reward is ready. Celebrate a little.' : `${number(goal.remaining)} more points to your ${Logic.SHAPES[goal.shape].toLowerCase()}.`));
+      if (!goal.claimedAt) {
+        const sharing = goals.filter(item => !item.claimedAt && !item.ready).length;
+        body.append(el('p', 'rg-share', goal.ready ? 'Fully funded · no longer taking a share' : sharing === 1 ? 'All new points go here' : `1 / ${sharing} share of new points`));
+      }
+      const meter = el('div', 'rg-milestones'); meter.setAttribute('role', 'progressbar');
+      meter.setAttribute('aria-label', `${goal.title} progress`); meter.setAttribute('aria-valuemin', '0'); meter.setAttribute('aria-valuemax', String(goal.target));
+      meter.setAttribute('aria-valuenow', String(Math.min(goal.target, goal.earned))); meter.setAttribute('aria-valuetext', `${number(goal.earned)} of ${number(goal.target)} points`);
+      for (const checkpoint of [25, 50, 75, 100]) meter.append(el('span', goal.percent >= checkpoint ? 'is-filled' : '', `${checkpoint}%`));
+      const started = new Date(goal.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      body.append(meter, el('p', 'rg-meta', goal.claimedAt ? `Claimed ${new Date(goal.claimedAt).toLocaleDateString()}` : `${number(goal.taskPoints)} task pts + ${number(goal.habitPoints)} habit pts · since ${started}`));
+      if (!goal.claimedAt && goal.carriedPoints > 0) body.append(el('p', 'rg-meta', `Includes ${number(goal.carriedPoints)} points carried over from the earlier preview. New points are split.`));
+      const actions = el('div', 'rg-actions');
+      if (goal.ready && !goal.claimedAt) actions.append(button('Claim reward ✨', () => mutate(goal, 'claim'), 'btn primary'));
+      if (goal.claimedAt) actions.append(button('Undo claim', () => mutate(goal, 'unclaim')));
+      else actions.append(button('Edit reward', () => edit(goal)));
+      actions.append(button('Remove', () => {
+        if (win.confirm(`Remove “${goal.title}”? Its allocated points won't transfer to other rewards. Your task and habit scores stay untouched.`)) mutate(goal, 'delete');
+      }, 'btn ghost small rg-remove'));
+      for (const control of actions.children) control.disabled = busy || loading;
+      body.append(actions); node.append(visual, body); return node;
+    }
+    function render() {
+      panel.replaceChildren(); panel.classList.add('rg-panel');
+      const hero = el('div', 'rg-hero'), intro = el('div');
+      intro.append(el('p', 'rg-eyebrow', 'REWARDS · MAKE THE EFFORT TANGIBLE'), el('h2', '', 'Good work. Good things.'),
+        el('p', 'rg-intro', 'A clock you love. A warm lava cake. A new favourite for your workouts.'));
+      const add = button('＋ New reward', () => edit(), 'btn primary'); add.disabled = busy || loading;
+      hero.append(intro, add); panel.append(hero);
+      const sharing = goals.filter(goal => !goal.claimedAt && !goal.ready).length;
+      panel.append(el('p', 'rg-rules', `New task + habit points are split equally between rewards still filling. Fully funded rewards step out of the split.${sharing > 1 ? ` ${sharing} filling now · ${sharing * 4} new points = 4 each (until one fills).` : ''} Your daily score stays unchanged.`));
+      const status = el('p', 'rg-status', error || (loading ? 'Refreshing your rewards…' : busy ? 'Saving…' : '')); status.setAttribute('role', 'status'); panel.append(status);
+      if (error) panel.append(button('Retry loading', () => load()));
+      const current = goals.filter(goal => !goal.claimedAt), collected = goals.filter(goal => goal.claimedAt);
+      if (!current.length && !loading && !error) {
+        const empty = el('div', 'rg-empty'); empty.append(el('h3', '', 'What would you love to look forward to?'), el('p', '', 'Pick a treat, set a points target, then let your everyday work fill it.'));
+        const picks = el('div', 'rg-actions');
+        picks.append(button('Alarm clock · 200 pts', () => edit(null, { title: 'A really good alarm clock', target: 200, shape: 'clock', color: 'rose' })),
+          button('Lava cake · 50 pts', () => edit(null, { title: 'Chocolate lava cake', target: 50, shape: 'cake', color: 'apricot' })),
+          button('Pink sports bra · 200 pts', () => edit(null, { title: 'Pink racerback sports bra', target: 200, shape: 'sports_bra', color: 'rose' })));
+        empty.append(picks); panel.append(empty);
+      }
+      const list = el('div', 'rg-list'); current.forEach(goal => list.append(card(goal))); panel.append(list);
+      if (collected.length) {
+        const shelf = el('details', 'rg-collected'); shelf.open = true; shelf.append(el('summary', '', `Little victories · ${collected.length} collected`));
+        collected.forEach(goal => shelf.append(card(goal))); panel.append(shelf);
+      }
+    }
+    function validateGoals(items) {
+      if (!Array.isArray(items) || items.length > Logic.MAX_GOALS) throw new Error('Could not read your rewards.');
+      const ids = new Set();
+      return items.map(goal => {
+        checked(Logic.validate({ id: goal.id, title: goal.title, target: goal.target, shape: goal.shape, color: goal.color, timeZone: goal.timeZone }));
+        if (ids.has(goal.id) || !Number.isFinite(goal.earned) || goal.earned < 0 || !Number.isFinite(goal.percent) || goal.percent < 0 || goal.percent > 100
+          || !Number.isSafeInteger(goal.revision) || !Number.isFinite(new Date(goal.createdAt).getTime())) throw new Error('Could not read your reward progress.');
+        ids.add(goal.id); return goal;
+      });
+    }
+    async function load() {
+      if (!active || busy) return;
+      const token = ++generation; loading = true; error = ''; render();
+      try { const result = await send('/api/reward-goals'); if (active && token === generation) goals = validateGoals(result.goals); }
+      catch (err) { if (active && token === generation) { error = err.message; if (err.status === 401) onUnauthorized(); } }
+      finally { if (active && token === generation) { loading = false; render(); } }
+    }
+    async function mutate(goal, action) {
+      if (busy || loading) return;
+      const token = ++generation; busy = true; error = ''; render();
+      try {
+        await send(`/api/reward-goals/${goal.id}${action === 'delete' ? '' : '/' + action}`, { method: action === 'delete' ? 'DELETE' : 'POST', body: { revision: goal.revision } });
+        const result = await send('/api/reward-goals');
+        if (!active || token !== generation) return;
+        goals = validateGoals(result.goals);
+        toast(action === 'claim' ? 'A little promise to yourself, kept ✨' : action === 'delete' ? 'Reward removed. Your points are untouched.' : 'Claim undone.');
+      } catch (err) { if (active && token === generation) { error = err.message; if (err.status === 401) onUnauthorized(); } }
+      finally { if (active && token === generation) { busy = false; render(); } }
+    }
+    function edit(goal = null, preset = {}) {
+      if (busy || loading || dialog) return;
+      returnFocus = doc.activeElement;
+      dialog = el('dialog', 'rg-dialog'); dialog.setAttribute('aria-labelledby', 'rewardEditorTitle');
+      const form = el('form'), heading = el('h2', '', goal ? 'Edit your reward' : 'A little something for you'); heading.id = 'rewardEditorTitle';
+      form.append(heading, el('p', 'rg-intro', goal ? 'Your start date and allocated points stay the same.' : 'Starts at zero and receives an equal share of new points. Existing rewards keep what they have earned.'));
+      const values = goal || { title: '', target: 50, shape: 'gift', color: 'rose', ...preset }, fields = {};
+      const field = (name, label, input) => { const wrap = el('label', 'rg-field', label); wrap.append(input); form.append(wrap); fields[name] = input; return input; };
+      const title = field('title', 'My reward', el('input')); title.type = 'text'; title.maxLength = 120; title.required = true; title.value = values.title; title.placeholder = 'e.g. A really good alarm clock';
+      const target = field('target', 'Points to work towards', el('input')); target.type = 'number'; target.min = '0.01'; target.max = '1000000'; target.step = '0.01'; target.required = true; target.value = String(values.target);
+      for (const [name, label, options] of [['shape', 'Fill-up figure', Logic.SHAPES], ['color', 'Colour', Logic.COLORS]]) {
+        const select = field(name, label, el('select'));
+        for (const [value, text] of Object.entries(options)) { const option = el('option', '', name === 'color' ? value[0].toUpperCase() + value.slice(1) : text); option.value = value; select.append(option); }
+        select.value = values[name];
+      }
+      let pickedShape = !!goal || !!preset.shape;
+      fields.shape.addEventListener('change', () => { pickedShape = true; preview(); });
+      title.addEventListener('input', () => { if (!pickedShape) fields.shape.value = Logic.suggestedShape(title.value); preview(); });
+      fields.color.addEventListener('change', preview);
+      const sample = el('div', 'rg-editor-preview');
+      function preview() { sample.replaceChildren(Art.figure(doc, fields.shape.value, 55, Logic.COLORS[fields.color.value]), el('p', '', 'How your figure looks halfway there')); }
+      preview(); form.append(sample);
+      const formError = el('p', 'rg-error'); formError.setAttribute('role', 'alert'); form.append(formError);
+      const actions = el('div', 'rg-actions'), cancel = button('Cancel', closeDialog), save = el('button', 'btn primary', goal ? 'Save changes' : 'Start this reward'); save.type = 'submit';
+      actions.append(cancel, save); form.append(actions); dialog.append(form); doc.body.append(dialog);
+      dialog.addEventListener('cancel', event => { event.preventDefault(); if (!busy) closeDialog(); });
+      dialog.showModal(); title.focus();
+      const createId = uuid();
+      form.addEventListener('submit', async event => {
+        event.preventDefault(); if (busy) return;
+        const payload = { title: title.value, target: Number(target.value), shape: fields.shape.value, color: fields.color.value,
+          ...(goal ? { revision: goal.revision } : { id: createId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }) };
+        const valid = Logic.validate(payload, goal ? 'edit' : 'create');
+        if (!valid.ok) { formError.textContent = valid.error; return; }
+        const token = ++generation; busy = true; save.disabled = true; cancel.disabled = true; formError.textContent = '';
+        try {
+          await send(`/api/reward-goals${goal ? '/' + goal.id : ''}`, { method: goal ? 'PATCH' : 'POST', body: valid.value });
+          const result = await send('/api/reward-goals');
+          if (!active || token !== generation) return;
+          goals = validateGoals(result.goals);
+          closeDialog(); toast(goal ? 'Reward updated.' : 'Your reward starts here. One little step at a time.');
+        } catch (err) { if (active && token === generation) { formError.textContent = err.message; if (err.status === 401) onUnauthorized(); } }
+        finally { if (active && token === generation) { busy = false; save.disabled = false; cancel.disabled = false; render(); } }
+      });
+    }
+    const refresh = () => { if (active && !doc.hidden && panel.classList.contains('active') && !dialog && !busy) return load(); };
+    doc.addEventListener('visibilitychange', refresh); win.addEventListener('focus', refresh);
+    win.addEventListener('storage', event => { if (demo && [DEMO_KEY, 'one-ball-habits-demo-v1'].includes(event.key)) refresh(); });
+    win.setInterval(refresh, 60000);
+    render();
+    return { open() { active = true; return load(); }, refresh,
+      close() { active = false; generation++; busy = false; loading = false; goals = []; error = ''; closeDialog(); render(); },
+      resetDemo() { demoStore?.reset(); } };
+  }
+  return { DEMO_KEY, createDemoStore, mount };
+});

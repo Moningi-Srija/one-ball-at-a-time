@@ -1192,6 +1192,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     }
     if (btn.dataset.tab === 'cp-notebook') window.CPNotebook?.open();
     if (btn.dataset.tab === 'progress') progressUI.open();
+    if (btn.dataset.tab === 'rewards') rewardGoalsUI.open();
     if (btn.dataset.tab === 'matrix') renderMatrix();
     if (btn.dataset.tab === 'dashboard') renderDashboard();
     if (btn.dataset.tab === 'focus') renderFocus();
@@ -1230,7 +1231,7 @@ function applyDeepLinkFromQuery() {
   const params = new URLSearchParams(window.location.search);
   const requestedTab = params.get('tab');
   if (requestedTab === 'laptop') { navigateLaptopView('laptop'); return; }
-  if (!['board', 'goal-calendar', 'countdowns', 'progress', 'notes', 'cp-notebook', 'focus', 'analytics', 'expenses'].includes(requestedTab)) return;
+  if (!['board', 'goal-calendar', 'countdowns', 'progress', 'rewards', 'notes', 'cp-notebook', 'focus', 'analytics', 'expenses'].includes(requestedTab)) return;
   const tabButton = document.querySelector(`.tab-btn[data-tab="${requestedTab}"]`);
   if (!tabButton) return;
   if (requestedTab === 'focus' && params.get('period') === 'day') {
@@ -7077,6 +7078,15 @@ const progressUI = window.ProgressUI.mount({
   onChange: confirmAndroidWidgetProgress,
   onUnauthorized: () => showLogin('Your session expired. Sign in to load your progress again.'),
 });
+const rewardGoalsUI = window.RewardGoalsUI.mount({
+  document, demo: DEMO_MODE, request: apiRequest, toast: showToast,
+  getDemoTasks: () => {
+    const state = JSON.parse(localStorage.getItem(DEMO_STORAGE_KEY) || 'null');
+    if (!Array.isArray(state?.log)) throw new Error('Could not read saved demo tasks.');
+    return state.log;
+  },
+  onUnauthorized: () => showLogin('Your session expired. Sign in to load your rewards again.'),
+});
 const laptopUI = window.LaptopUI.mount({
   document,
   demo: DEMO_MODE,
@@ -7139,6 +7149,7 @@ resetDemoButton.addEventListener('click', () => {
   if (!window.confirm('Reset this browser demo to its original sample tasks?')) return;
   localStorage.removeItem(DEMO_STORAGE_KEY);
   progressUI.resetDemo();
+  rewardGoalsUI.resetDemo();
   laptopUI.resetDemo();
   dailyGrowthUI.resetDemo();
   habitsUI.resetDemo();
@@ -7151,6 +7162,7 @@ function showLogin(message) {
   focusSoundAllowed = false;
   focusSound.stop();
   progressUI.close();
+  rewardGoalsUI.close();
   laptopUI.close();
   dailyGrowthUI.close();
   habitsUI.close();

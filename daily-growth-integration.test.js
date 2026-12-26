@@ -98,7 +98,7 @@ test('logout closes private check-ins and the shared day clock forwards a midnig
   const context = vm.createContext({
     focusSoundAllowed: true, focusSound: { stop() {} },
     clearAndroidWidgetSnapshot() {},
-    progressUI: { close() {} }, laptopUI: { close() {} }, dayPlanUI: { close() {} },
+    progressUI: { close() {} }, rewardGoalsUI: { close() {} }, laptopUI: { close() {} }, dayPlanUI: { close() {} },
     dailyGrowthUI: { close: () => calls.push('close'), tick: () => calls.push('tick') },
     habitsUI: { close() {}, tick() {} },
     sessionNotice: node, loginScreen: node, appRoot: node, pinInput: node,
@@ -123,7 +123,7 @@ test('resetting the public demo also clears its independent daily check-in store
     const context = vm.createContext({
       DEMO_MODE: demo, DEMO_STORAGE_KEY: 'other-demo-data',
       resetDemoButton: { addEventListener: (_name, listener) => { click = listener; } },
-      localStorage: { removeItem() {} }, progressUI: { resetDemo() {} }, laptopUI: { resetDemo() {} },
+      localStorage: { removeItem() {} }, progressUI: { resetDemo() {} }, rewardGoalsUI: { resetDemo() {} }, laptopUI: { resetDemo() {} },
       dailyGrowthUI: { resetDemo: () => calls.push('reset-growth') }, dayPlanUI: { resetDemo() {} },
       habitsUI: { resetDemo() {} },
       window: { confirm: () => true, location: { reload: () => calls.push('reload') } },

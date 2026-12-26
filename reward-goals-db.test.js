@@ -1,0 +1,63 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { Pool } = require('pg');
+const { initRewardGoalsSchema, createRewardGoalsStore } = require('./reward-goals-store');
+const { initHabitsSchema } = require('./habits-store');
+const socket = process.env.CP_TEST_PG_SOCKET;
+test('PostgreSQL splits shared points once across devices, preserves balances and claims safely', { skip: !socket }, async () => {
+  assert.match(socket, /^\/private\/tmp\/cp-sync-db\.[A-Za-z0-9]+$/);
+  const schema = `rewards_test_${process.pid}_${Date.now()}`;
+  const config = { host: socket, port: 5432, database: 'postgres', user: process.env.USER };
+  const admin = new Pool(config), pool = new Pool({ ...config, options: `-c search_path=${schema}` });
+  let created = false, instant = new Date('2026-12-20T12:00:00Z');
+  const id = '113b1460-2214-4008-ae8a-905041ea9500', other = '113b1460-2214-4008-ae8a-905041ea9501';
+  const payload = { id, title: 'Clock', target: 50, shape: 'clock', color: 'rose', timeZone: 'UTC' };
+  try {
+    await admin.query(`CREATE SCHEMA ${schema}`); created = true;
+    await pool.query('CREATE TABLE app_state (key TEXT PRIMARY KEY, value JSONB)');
+    await pool.query("INSERT INTO app_state VALUES ('log', $1::jsonb)", [JSON.stringify([{ id: 'old', points: 100, completedAt: instant.getTime() - 1 }])]);
+    await initHabitsSchema(pool); await initRewardGoalsSchema(pool); await initRewardGoalsSchema(pool);
+    await pool.query("INSERT INTO habit_checkins (logged_on,habit_id,completed) VALUES ('2026-12-20','walk',true)");
+    const laptop = createRewardGoalsStore(pool, () => instant), phone = createRewardGoalsStore(pool, () => instant);
+    const twins = await Promise.all([laptop.create(payload), phone.create(payload)]);
+    assert.equal(twins[0].id, twins[1].id); assert.equal(twins[0].earned, 0); assert.equal(twins[0].baselineHabits, undefined);
+    assert.equal((await phone.list()).length, 1);
+    await phone.create({ ...payload, id: other, target: 200 });
+    await assert.rejects(laptop.create({ ...payload, title: 'Different' }), error => error.status === 409);
+    await assert.rejects(laptop.claim(id, { revision: 0 }), error => error.status === 409);
+    instant = new Date('2026-12-21T12:00:00Z');
+    await pool.query("UPDATE app_state SET value=$1::jsonb WHERE key='log'", [JSON.stringify([{ id: 'new', points: 49, completedAt: instant.getTime() }])]);
+    await pool.query("INSERT INTO habit_checkins (logged_on,habit_id,completed) VALUES ('2026-12-21','walk',true),('2026-12-21','protein',true)");
+    const scores = await phone.list(); assert.equal(scores.reduce((sum, g) => sum + g.earned, 0), 50.25);
+    assert.deepEqual(scores.map(g => g.earned).sort(), [25.12, 25.13]);
+    await pool.query("UPDATE app_state SET value=$1::jsonb WHERE key='log'", [JSON.stringify([
+      { id: 'new', points: 49, completedAt: instant.getTime() },
+      { id: 'more', points: 49.75, completedAt: instant.getTime() },
+    ])]);
+    const parallel = await Promise.all([laptop.list(), phone.list(), laptop.list()]);
+    assert.ok(parallel.every(items => items.every(g => g.earned === 50)), 'concurrent refreshes must not double allocate');
+    const edited = await laptop.edit(id, { revision: 0, title: 'Better clock', target: 50, shape: 'clock', color: 'mint' });
+    assert.equal(edited.createdAt, twins[0].createdAt); assert.equal(edited.earned, 50);
+    await assert.rejects(phone.edit(id, { revision: 0, title: 'Stale', target: 50, shape: 'clock', color: 'mint' }), error => error.status === 409);
+    const claims = await Promise.allSettled([laptop.claim(id, { revision: 1 }), phone.claim(id, { revision: 1 })]);
+    assert.equal(claims.filter(r => r.status === 'fulfilled').length, 1);
+    const claimed = claims.find(r => r.status === 'fulfilled').value; assert.ok(claimed.claimedAt);
+    await pool.query("UPDATE app_state SET value='[]'::jsonb WHERE key='log'");
+    const corrected = await phone.list();
+    assert.equal(corrected.find(g => g.id === id).earned, 50); assert.equal(corrected.find(g => g.id === other).earned, 0.62);
+    const undone = await phone.claim(id, { revision: claimed.revision }, true); assert.equal(undone.earned, 0.63);
+    await phone.remove(id, { revision: undone.revision }); assert.equal((await laptop.list()).length, 1);
+    const braId = '113b1460-2214-4008-ae8a-905041ea9502';
+    const bra = await laptop.create({ ...payload, id: braId, title: 'Pink racerback sports bra', shape: 'sports_bra', target: 200 });
+    assert.equal(bra.earned, 0);
+    instant = new Date(instant.getTime() + 1000);
+    await pool.query("UPDATE app_state SET value=$1::jsonb WHERE key='log'", [JSON.stringify([{ id: 'fresh', points: 12, completedAt: instant.getTime() }])]);
+    const next = await phone.list();
+    assert.equal(next.find(g => g.id === braId).earned, 6);
+    assert.equal(next.find(g => g.id === other).earned, 6.62);
+    assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM reward_funding')).rows[0].n, 1);
+    assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM habit_checkins')).rows[0].n, 3);
+  } finally {
+    await pool.end(); if (created) await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.end();
+  }
+});

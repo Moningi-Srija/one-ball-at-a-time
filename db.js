@@ -1,5 +1,6 @@
 const { Pool } = require('pg');
 const { initProgressSchema } = require('./progress-store');
+const { initRewardGoalsSchema } = require('./reward-goals-store');
 const { initLaptopSchema } = require('./laptop-store');
 const { initDailyGrowthSchema } = require('./daily-growth-store');
 const { initHabitsSchema } = require('./habits-store');
@@ -220,6 +221,7 @@ async function init() {
     await initProgressSchema(client);
     await initDailyGrowthSchema(client);
     await initHabitsSchema(client);
+    await initRewardGoalsSchema(client);
     await initCPProgressSchema(client);
     await initLaptopSchema(client);
     await client.query('COMMIT');
