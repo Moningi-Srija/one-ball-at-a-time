@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-27T14:40:27.069Z",
+  "generatedAt": "2026-12-27T14:46:01.456Z",
   "notes": [
     {
       "id": "DP037",
@@ -4509,6 +4509,19 @@
         "testing"
       ],
       "code": "Index:  0  1  2  3  4  5  6\nNums:  [1, 1, 2, 3, 1, 0, 0]\n\nLongest jump: 0 → 1 → 2 → 4 → 5  (stuck)\nShorter jump: 0 → 1 → 2 → 3 → 6  (goal)",
+      "language": "text",
+      "sourceUrl": "https://leetcode.com/problems/jump-game/description/"
+    },
+    {
+      "id": "jump-game-backward-induction",
+      "title": "Backward induction: if I can reach 7, can I reach 6?",
+      "takeaway": "Start with a position you know is reachable. Prove that for any k > 0, reaching k implies that k − 1 is reachable too. Repeat that step to cover every earlier position.",
+      "details": "Jump Game (LC 55): Start at index 0. From i you can jump forward by any distance from 1 to nums[i]. Suppose some path reaches 7, possibly in several jumps.\n\nInterview question: Where did the last jump to 7 start?\n\n• At 6? Then the path already reached 6.\n• Before 6? Follow the same path up to that point, then shorten the last jump by one. For example, 0 → 2 → 5 → 7 becomes 0 → 2 → 5 → 6.\n\nNothing about 7 was special. The same two cases work for any reachable k > 0. That’s why there are no gaps in the reachable prefix. The proof runs backward; the jumps still go forward.\n\nThis depends on being allowed to jump less than the maximum. If jumps had to be exact, the second case would fail.",
+      "tags": [
+        "greedy",
+        "math"
+      ],
+      "code": "reachable(7) ⇒ reachable(6) ⇒ reachable(5) ⇒ … ⇒ reachable(0)",
       "language": "text",
       "sourceUrl": "https://leetcode.com/problems/jump-game/description/"
     }
