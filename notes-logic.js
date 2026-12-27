@@ -102,5 +102,15 @@
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  return { MAX_TEXT_LENGTH, COLORS, defaultReminders, validateReminders, featuredNote, randomNote };
+  function nextNote(notes, currentId) {
+    if (!Array.isArray(notes) || notes.length === 0) return null;
+    const index = notes.findIndex(note => note.id === currentId);
+    return notes[(index + 1) % notes.length];
+  }
+
+  function randomColor() {
+    return COLORS[Math.floor(Math.random() * COLORS.length)];
+  }
+
+  return { MAX_TEXT_LENGTH, COLORS, defaultReminders, validateReminders, featuredNote, randomNote, nextNote, randomColor };
 });

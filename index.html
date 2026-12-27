@@ -102,10 +102,13 @@
     <section class="reminder-featured board-reminder" id="boardReminder" aria-labelledby="boardReminderTitle" hidden>
       <div>
         <h2 class="reminder-kicker" id="boardReminderTitle">Phil’s-osophy · A note to self</h2>
-        <p class="reminder-featured-text" id="boardReminderText"></p>
+        <p class="reminder-featured-text" id="boardReminderText" aria-live="polite"></p>
         <p class="journal-entry-number" id="boardReminderNumber"></p>
       </div>
-      <button class="btn ghost small reminder-shuffle" id="openBoardNotes" type="button">Open Phil’s-osophy ↗</button>
+      <div class="board-reminder-actions">
+        <button class="btn ghost small reminder-shuffle" id="turnBoardNote" type="button">Turn the page ↻</button>
+        <button class="btn ghost small reminder-shuffle" id="openBoardNotes" type="button">Open Phil’s-osophy ↗</button>
+      </div>
     </section>
 
     <section class="reminder-featured board-cp-note" id="boardCpNote" data-color="lilac" aria-labelledby="boardCpHeading" hidden>
@@ -884,12 +887,6 @@
       <textarea id="reminderText" rows="5" maxlength="1000" aria-describedby="reminderTextHint" placeholder="e.g. If the plan feels huge, make the first step suspiciously small." required></textarea>
       <span class="hint" id="reminderTextHint">Up to 1,000 characters. Line breaks are welcome.</span>
     </label>
-    <fieldset class="reminder-color-options">
-      <legend>Pick your paper</legend>
-      <label class="reminder-color-option" data-color="pink"><input type="radio" name="reminderColor" value="pink" checked> Pink</label>
-      <label class="reminder-color-option" data-color="butter"><input type="radio" name="reminderColor" value="butter"> Butter</label>
-      <label class="reminder-color-option" data-color="lilac"><input type="radio" name="reminderColor" value="lilac"> Lilac</label>
-    </fieldset>
     <p class="reminder-form-error" id="reminderFormError" role="alert"></p>
     <div class="modal-actions">
       <button class="btn ghost" id="cancelReminder" type="button">Cancel</button>

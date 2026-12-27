@@ -1781,6 +1781,7 @@ document.addEventListener('keydown', event => {
 
 let reminderSaving = false;
 let editingReminderId = null;
+let reminderDraftColor = 'pink';
 let reminderReturnFocus = null;
 let reminderDayKey = '';
 let reminderFeaturedId = null;
@@ -1792,7 +1793,7 @@ function reminderLessonLabel(id) {
 }
 
 function renderBoardReminder(refresh = false) {
-  // Board timers rerender frequently; keep the nudge still until the next visit.
+  // Board timers rerender frequently; keep the nudge still until a new visit or page turn.
   const current = reminders.notes.find(note => note.id === boardReminderId);
   const note = !refresh && current ? current : NotesToSelf.randomNote(reminders.notes, boardReminderId);
   boardReminderId = note?.id || null;
@@ -1801,6 +1802,7 @@ function renderBoardReminder(refresh = false) {
   card.dataset.color = note?.color || 'pink';
   document.getElementById('boardReminderText').textContent = note?.text || '';
   document.getElementById('boardReminderNumber').textContent = reminderLessonLabel(note?.id);
+  document.getElementById('turnBoardNote').disabled = reminderSaving || reminders.notes.length < 2;
 }
 
 function syncReminderBusyState() {
@@ -1808,6 +1810,7 @@ function syncReminderBusyState() {
     .forEach(control => { control.disabled = reminderSaving; });
   document.getElementById('addReminder').disabled = reminderSaving;
   document.getElementById('shuffleReminder').disabled = reminderSaving || reminders.notes.length < 2;
+  document.getElementById('turnBoardNote').disabled = reminderSaving || reminders.notes.length < 2;
   document.getElementById('remindersSection').setAttribute('aria-busy', String(reminderSaving));
   document.getElementById('saveReminder').textContent = reminderSaving ? 'Saving…' : (editingReminderId ? 'Save lesson' : 'Add to my journal');
 }
@@ -1916,10 +1919,10 @@ function openReminderModal(id = null) {
   const note = id ? reminders.notes.find(item => item.id === id) : null;
   if (id && !note) return;
   editingReminderId = note?.id || null;
+  reminderDraftColor = note?.color || NotesToSelf.randomColor();
   reminderReturnFocus = document.activeElement;
   document.getElementById('reminderModalTitle').textContent = note ? 'Edit your life lesson' : 'Add a life lesson';
   document.getElementById('reminderText').value = note?.text || '';
-  document.querySelectorAll('input[name="reminderColor"]').forEach(input => { input.checked = input.value === (note?.color || 'pink'); });
   document.getElementById('reminderFormError').textContent = '';
   const backdrop = document.getElementById('reminderModalBackdrop');
   backdrop.classList.add('open');
@@ -1945,6 +1948,11 @@ function closeReminderModal() {
 document.getElementById('openBoardNotes').addEventListener('click', () => {
   document.querySelector('.tab-btn[data-tab="notes"]').click();
 });
+document.getElementById('turnBoardNote').addEventListener('click', () => {
+  if (reminderSaving || reminders.notes.length < 2) return;
+  boardReminderId = NotesToSelf.nextNote(reminders.notes, boardReminderId)?.id || null;
+  renderBoardReminder();
+});
 document.getElementById('boardCpRead').addEventListener('click', async () => {
   const id = document.getElementById('boardCpNote').dataset.noteId;
   if (!id) return;
@@ -1955,10 +1963,10 @@ document.getElementById('boardCpRead').addEventListener('click', async () => {
 
 document.getElementById('addReminder').addEventListener('click', () => openReminderModal());
 document.getElementById('shuffleReminder').addEventListener('click', () => {
+  if (reminderSaving || reminders.notes.length < 2) return;
   const current = reminders.notes.find(note => note.id === reminderFeaturedId)
     || NotesToSelf.featuredNote(reminders.notes, localDateKey());
-  const index = reminders.notes.findIndex(note => note.id === current?.id);
-  reminderFeaturedId = reminders.notes[(index + 1) % reminders.notes.length]?.id || null;
+  reminderFeaturedId = NotesToSelf.nextNote(reminders.notes, current?.id)?.id || null;
   renderReminders();
 });
 document.getElementById('remindersGrid').addEventListener('click', async event => {
@@ -1988,7 +1996,7 @@ document.getElementById('reminderForm').addEventListener('submit', async event =
   const note = {
     id: existing?.id || uid(),
     text: document.getElementById('reminderText').value.trim(),
-    color: document.querySelector('input[name="reminderColor"]:checked').value,
+    color: existing?.color || reminderDraftColor,
     // Retain the legacy field for saved-data/older-client compatibility only.
     // It no longer affects rotation, ordering, or the UI.
     pinned: existing?.pinned ?? false,
