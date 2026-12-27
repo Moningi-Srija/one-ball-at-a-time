@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T21:38:20.233Z",
+  "generatedAt": "2026-12-27T14:40:27.069Z",
   "notes": [
     {
       "id": "DP037",
@@ -4498,6 +4498,19 @@
       "code": "int ans = 0;\nfor (int i = 0; i < 2 * n; i += 2) {  // n couples\n    int a = row[i] / 2;\n    int b = row[i + 1] / 2;\n    if (unite(a, b)) ++ans;\n}",
       "language": "cpp",
       "sourceUrl": "https://algo.monster/liteproblems/765"
+    },
+    {
+      "id": "greedy-counterexample-two-paths",
+      "title": "How do I construct a greedy counterexample in an interview?",
+      "takeaway": "Draw the indices first. Decide where the greedy choice gets stuck, build a second path that succeeds, then fill in the remaining values. Trace both paths on the same input.",
+      "details": "Jump Game (LC55) · From index i, you can jump forward by up to nums[i] places. Claim: “If the end is reachable, always taking the longest jump will get me there.”\n\nThink aloud: “I’ll make index 2 the decision point. A jump of 2 lands on 4, where I can only move to 5. I’ll put a zero at 5 and make 6 the goal. A shorter jump to 3 must win, so I’ll put 3 there to reach 6. Two ones at the start force both paths through index 2.”\n\nWhy seven entries? With only six, index 5 is the finish line. Landing on that zero would be a win! The extra position turns it into a dead end.\n\nOne counterexample disproves the rule of always jumping as far as possible. It does not disprove tracking the farthest reachable index, which keeps shorter jumps available.",
+      "tags": [
+        "greedy",
+        "testing"
+      ],
+      "code": "Index:  0  1  2  3  4  5  6\nNums:  [1, 1, 2, 3, 1, 0, 0]\n\nLongest jump: 0 → 1 → 2 → 4 → 5  (stuck)\nShorter jump: 0 → 1 → 2 → 3 → 6  (goal)",
+      "language": "text",
+      "sourceUrl": "https://leetcode.com/problems/jump-game/description/"
     }
   ]
 }
