@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-27T14:46:01.456Z",
+  "generatedAt": "2026-12-27T14:50:51.749Z",
   "notes": [
     {
       "id": "DP037",
@@ -4523,6 +4523,19 @@
       ],
       "code": "reachable(7) ⇒ reachable(6) ⇒ reachable(5) ⇒ … ⇒ reachable(0)",
       "language": "text",
+      "sourceUrl": "https://leetcode.com/problems/jump-game/description/"
+    },
+    {
+      "id": "jump-game-scan-through-farthest",
+      "title": "Jump Game: do I stop when i == farthest?",
+      "takeaway": "Process i == farthest too. The last reachable index might extend the range. Stop with failure only when i > farthest, before using nums[i].",
+      "details": "In Jump Game (LC 55), nums[i] is the maximum forward jump. Since shorter jumps are legal, every index from 0 through farthest is reachable. The loop scans those options without committing to a particular jump.\n\nSuppose farthest is 7. At index 5, a jump of 4 extends it to 9. A jump of 1 leaves it at 7 because the earlier route to 7 still exists. That’s why the update uses max.\n\nIf the boundary is still 7 when you reach index 7, check it! With nums[7] = 5 you can reach up to 12. With nums[7] = 0 you’re stuck if the goal is farther away. Even nums[8] = 100 cannot help because you can’t get to 8.\n\nThe loop checks the updated boundary on every iteration. As soon as it covers the last index, return true. O(n) time, O(1) extra space.",
+      "tags": [
+        "greedy",
+        "cpp"
+      ],
+      "code": "bool canJump(vector<int>& nums) {\n    int n = nums.size();\n    int farthest = 0;\n\n    for (int i = 0; i < n && i <= farthest; ++i) {\n        farthest = max(farthest, i + nums[i]);\n        if (farthest >= n - 1) return true;\n    }\n    return false;\n}",
+      "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/jump-game/description/"
     }
   ]
