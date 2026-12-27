@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-27T15:31:11.588Z",
+  "generatedAt": "2026-12-27T16:05:20.263Z",
   "notes": [
     {
       "id": "DP037",
@@ -4578,6 +4578,22 @@
         "cpp"
       ],
       "code": "int jump(vector<int>& nums) {\n    int n = nums.size();\n    vector<int> dp(n, 0);\n\n    int j = 0;\n\n    for (int i = 1; i < n; i++) {\n        while (j < i && j + nums[j] < i) {\n            j++;\n        }\n\n        dp[i] = dp[j] + 1;\n    }\n\n    return dp[n-1];\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/jump-game-ii/description/"
+    },
+    {
+      "id": "jump-game-bfs-windows",
+      "title": "Jump Game II: how do I find the next window?",
+      "takeaway": "One window is one BFS level: every index in [start, end] has the same minimum jump count. Keep end fixed while scanning. The next window starts at end + 1 and ends at the farthest position anyone in this window can reach.",
+      "details": "Jump Game II (LC 45): From index 0, reach the last index in the fewest jumps. You can jump forward by any distance up to nums[i]. Instead of storing the minimum jumps for each index, group equal answers together.\n\nnums = [2, 3, 3, 4, 1, 0, 1, 1, 0]\n0 jumps: [0, 0]\n1 jump:  [1, 2]\n2 jumps: [3, 5]\n3 jumps: [6, 7]\n4 jumps: [8, 8]\n\nWhy scan the whole window? In [3, 5], the three endpoints are 3 + 4 = 7, 4 + 1 = 5 and 5 + 0 = 5. Index 5 marks the end of the group, but you don’t have to land there. Index 3 lets you reach both 6 and 7. Neither was reachable in two jumps, so both need exactly three.\n\nUpdate farthest inside the loop, but change end only afterward. Otherwise you could use a newly reached index to jump again without counting that extra jump.\n\nStop when end >= n - 1, even if the maximum jump would overshoot. LC 45 guarantees progress until then. Without that guarantee, check for farthest == end before advancing to avoid an infinite loop.\n\nThe windows never overlap, so each index is scanned at most once: O(n) time and O(1) extra space.",
+      "tags": [
+        "greedy",
+        "graphs",
+        "sliding-window",
+        "space-optimization",
+        "cpp"
+      ],
+      "code": "class Solution {\npublic:\n    int jump(vector<int>& nums) {\n        int n = nums.size();\n        int start = 0, end = 0;\n        int jumps = 0;\n\n        while (end < n - 1) {\n            int farthest = end;\n\n            for (int i = start; i <= end; i++) {\n                farthest = max(farthest, i + nums[i]);\n            }\n\n            start = end + 1;\n            end = farthest;\n            jumps++;\n        }\n\n        return jumps;\n    }\n};",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/jump-game-ii/description/"
     }
