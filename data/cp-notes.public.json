@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-27T16:52:34.668Z",
+  "generatedAt": "2026-12-27T19:16:50.492Z",
   "notes": [
     {
       "id": "DP037",
@@ -4636,6 +4636,20 @@
       "code": "// lower_bound: comp(element, value)\nauto first = lower_bound(intervals.begin(), intervals.end(), s,\n    [](const vector<int>& interval, int val) {\n        return interval[1] < val;\n    });\n\n// upper_bound: comp(value, element)\nauto after = upper_bound(intervals.begin(), intervals.end(), e,\n    [](int val, const vector<int>& interval) {\n        return val < interval[0];\n    });",
       "language": "cpp",
       "sourceUrl": "https://algo.monster/liteproblems/57"
+    },
+    {
+      "id": "greedy-uncross-absolute-distance",
+      "title": "Why match repeated letters in order? An exchange proof",
+      "takeaway": "For each letter, pair its first occurrence with the first, second with second, and so on. To prove this minimizes the sum of absolute distances, show that uncrossing two pairs never increases their cost. A tie is enough.",
+      "details": "Permutation Difference Between Two Strings II (LC 4154). Each index must match an equal letter exactly once. Different letters never compete for an index, so consider just one letter. Call its positions in the two strings A and B, each listed from left to right.\n\nCan crossing ever help?\nA = [1, 5], B = [2, 3]: ordered costs 1 + 2 = 3, crossed costs 2 + 3 = 5.\nA = [1, 2], B = [5, 6]: ordered costs 4 + 4 = 8, crossed costs 5 + 3 = 8. The ordered matching need not be unique.\n\nHow do I prove it without listing every possible order of four positions?\nTake any two ranks, called 2 and x here. Fix B₂ and Bₓ. For a position t, how much more would it cost to send t to B₂ instead of Bₓ?\n\nf(t) = |t − B₂| − |t − Bₓ|\n\nSuppose A₂ < Aₓ, so B₂ < Bₓ. Move t from left to right:\n• Before B₂: f(t) = B₂ − Bₓ (constant).\n• From B₂ to Bₓ: f(t) = 2t − B₂ − Bₓ (increasing).\n• After Bₓ: f(t) = Bₓ − B₂ (constant).\n\nSo f is non-decreasing. We don’t need A₂ and Aₓ to lie in different regions. We only need f(A₂) ≤ f(Aₓ).\n\nExpand it:\n|A₂ − B₂| − |A₂ − Bₓ| ≤ |Aₓ − B₂| − |Aₓ − Bₓ|\n\nRearrange:\n|A₂ − B₂| + |Aₓ − Bₓ| ≤ |A₂ − Bₓ| + |Aₓ − B₂|\nOrdered cost ≤ crossed cost.\n\nWhat if Aₓ is left of A₂?\nThen Bₓ < B₂ too. Keep the same definition of f: now it is non-increasing. Since A₂ is farther right, f(A₂) ≤ f(Aₓ) still holds. Both orders reversed, so the conclusion stayed the same. Equivalently, swap the labels 2 and x in both lists. That is why we can assume A₂ < Aₓ “without loss of generality” (WLOG).\n\nWhy does a two-pair proof settle the whole matching?\nRead the matched B positions in increasing A order. Whenever two adjacent B positions are out of order, swap those partners. Both still match the same letter, no other cost changes, and one inversion disappears. Repeat until the B positions are sorted. Any matching can become the ordered one without costing more, so the ordered one is optimal.",
+      "tags": [
+        "greedy",
+        "math",
+        "strings"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/permutation-difference-between-two-strings-ii/description/"
     }
   ]
 }
