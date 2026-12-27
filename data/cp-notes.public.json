@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-27T14:59:33.260Z",
+  "generatedAt": "2026-12-27T15:23:44.705Z",
   "notes": [
     {
       "id": "DP037",
@@ -4552,6 +4552,20 @@
       "code": "index          0  1  2  3  4    5  6\nnums           2  3  1  1  0  100  0\ndp             T  T  T  T  T    F  F\ni + nums[i]    2  4  3  4  4    —  —\nfarthest       2  4  4  4  4    —  —   (after each update)\n\nAt i = 5:\nDP:     Is any endpoint in [2, 4, 3, 4, 4] at least 5?\nGreedy: Is 5 <= 4? No. Stop before using nums[5].",
       "language": "text",
       "sourceUrl": "https://leetcode.com/problems/jump-game/description/"
+    },
+    {
+      "id": "dp-min-infinity",
+      "title": "Why start minimum distances at INF instead of −1 or 0?",
+      "takeaway": "Ask: will the first real answer win the min() comparison? In minimum-jump DP and Dijkstra’s algorithm, start the source at 0 and the other distances at INF, a value larger than any valid shortest distance.",
+      "details": "Jump Game II: dp[i] is the fewest jumps from index 0 to i. For nums = [1, 1, 1, 0], the first route to index 3 takes three jumps. What happens when we compare 3 with the initial value?\n\nmin(-1, 3) = -1   → keeps the placeholder\nmin(0, 3) = 0     → claims we got there for free\nmin(INF, 3) = 3  → records the real route\n\nHere INF = n is enough because every forward jump advances at least one index, so a route takes at most n − 1 jumps. For weighted paths, choose INF from the possible costs instead.\n\nINF means “no route found yet.” A value of −1 can also mark an unreachable state if you handle it separately, as in BFS. The mistake is letting −1 compete with valid distances in min().",
+      "tags": [
+        "dynamic-programming",
+        "graphs",
+        "cpp"
+      ],
+      "code": "const int INF = n;  // Jump Game II: at most n - 1 jumps\nvector<int> dp(n, INF);\ndp[0] = 0;\n\nfor (int i = 1; i < n; ++i) {\n    for (int j = 0; j < i; ++j) {\n        if (dp[j] != INF && j + nums[j] >= i) {\n            dp[i] = min(dp[i], dp[j] + 1);\n        }\n    }\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/jump-game-ii/description/"
     }
   ]
 }
