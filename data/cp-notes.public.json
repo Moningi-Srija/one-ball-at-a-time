@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-27T14:50:51.749Z",
+  "generatedAt": "2026-12-27T14:59:33.260Z",
   "notes": [
     {
       "id": "DP037",
@@ -4536,6 +4536,21 @@
       ],
       "code": "bool canJump(vector<int>& nums) {\n    int n = nums.size();\n    int farthest = 0;\n\n    for (int i = 0; i < n && i <= farthest; ++i) {\n        farthest = max(farthest, i + nums[i]);\n        if (farthest >= n - 1) return true;\n    }\n    return false;\n}",
       "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/jump-game/description/"
+    },
+    {
+      "id": "jump-game-derive-greedy-from-dp",
+      "title": "Deriving greedy from DP: what does the inner loop really need?",
+      "takeaway": "Ask two questions: Can I describe all the true DP states with one value? Can I update that value without scanning the previous states again? In Jump Game, farthest does both.",
+      "details": "Jump Game (LC 55): dp[i] means “Can I reach i from index 0?” Start with dp[0] = true. For each i > 0, look for any earlier j with dp[j] && j + nums[j] >= i.\n\n1. Compress the state. Because every shorter forward jump is legal, there are no gaps between reachable indices. The row [true, true, true, true, true, false, false] is fully described by farthest = 4. Extra space drops from O(n) to O(1).\n\n2. Simplify the transition. To decide whether any reachable j can reach i, we only need the largest j + nums[j] seen so far among reachable indices. That’s exactly farthest. Check i <= farthest, then update the maximum once using i. This replaces an O(n) search per index with O(1) work, so total time drops from O(n²) to O(n).\n\nWe still examine each reachable index until we know the answer. What disappears is the repeated search through earlier indices. We never have to choose a landing spot.",
+      "tags": [
+        "dynamic-programming",
+        "greedy",
+        "state-design",
+        "space-optimization"
+      ],
+      "code": "index          0  1  2  3  4    5  6\nnums           2  3  1  1  0  100  0\ndp             T  T  T  T  T    F  F\ni + nums[i]    2  4  3  4  4    —  —\nfarthest       2  4  4  4  4    —  —   (after each update)\n\nAt i = 5:\nDP:     Is any endpoint in [2, 4, 3, 4, 4] at least 5?\nGreedy: Is 5 <= 4? No. Stop before using nums[5].",
+      "language": "text",
       "sourceUrl": "https://leetcode.com/problems/jump-game/description/"
     }
   ]
