@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-27T16:05:20.263Z",
+  "generatedAt": "2026-12-27T16:29:24.081Z",
   "notes": [
     {
       "id": "DP037",
@@ -4596,6 +4596,20 @@
       "code": "class Solution {\npublic:\n    int jump(vector<int>& nums) {\n        int n = nums.size();\n        int start = 0, end = 0;\n        int jumps = 0;\n\n        while (end < n - 1) {\n            int farthest = end;\n\n            for (int i = start; i <= end; i++) {\n                farthest = max(farthest, i + nums[i]);\n            }\n\n            start = end + 1;\n            end = farthest;\n            jumps++;\n        }\n\n        return jumps;\n    }\n};",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/jump-game-ii/description/"
+    },
+    {
+      "id": "sort-colors-loop-invariant",
+      "title": "Sort Colors: why does mid move after a 0 but not a 2?",
+      "takeaway": "After a swap, ask: do I know what came back to mid? From the processed left side it’s a 1 (or a self-swap), so advance. From the unprocessed right side it could be anything, so check mid again.",
+      "details": "Sort Colors (LC 75) · Dutch National Flag. Sort an array of 0s, 1s and 2s in place.\n\nA loop invariant is a fact that holds before each iteration. Here, the pointers divide the array into four regions:\n\n[0, left)       processed 0s\n[left, mid)     processed 1s\n[mid, right]    unprocessed values\n(right, n)      processed 2s\n\nWhy can I trust the left side? Every 0 already seen went before left, and every 2 went beyond right. That leaves only 1s between left and mid.\n\n0 → Swap with left. If left < mid, a known 1 comes back. If left == mid, the 0 swaps with itself. Advance both pointers.\n1 → It already belongs with the 1s. Advance mid.\n2 → Swap with right and decrease right. Don’t advance mid: the incoming value hasn’t been classified.\n\nTry [1, 2, 0]. Skip the 1, then swap the 2 with the last 0. Now [1, 0, 2] has mid == right == 1. Advancing mid would skip the 0 and leave the array unsorted. Process that last 0 to get [0, 1, 2].\n\nStart with everything unprocessed. Each iteration shrinks that region by one. Stop when mid > right and nothing is left to classify. O(n) time, O(1) extra space.",
+      "tags": [
+        "pointers",
+        "two-pointers",
+        "cpp"
+      ],
+      "code": "class Solution {\npublic:\n    void sortColors(vector<int>& nums) {\n        int left = 0, mid = 0;\n        int right = static_cast<int>(nums.size()) - 1;\n\n        while (mid <= right) {\n            if (nums[mid] == 0) {\n                swap(nums[left], nums[mid]);\n                ++left;\n                ++mid;\n            } else if (nums[mid] == 1) {\n                ++mid;\n            } else {\n                swap(nums[mid], nums[right]);\n                --right;  // Check the incoming value at mid.\n            }\n        }\n    }\n};",
+      "language": "cpp",
+      "sourceUrl": "https://algo.monster/liteproblems/75"
     }
   ]
 }
