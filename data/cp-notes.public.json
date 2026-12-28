@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T12:19:49.347Z",
+  "generatedAt": "2026-12-28T12:21:11.328Z",
   "notes": [
     {
       "id": "DP037",
@@ -4663,6 +4663,20 @@
       ],
       "code": "// diff already contains the events from the existing bulbs.\nint coverage = 0, res = 0;\nfor (int i = 0; i < n; ++i) {\n    coverage += diff[i];\n    if (coverage > 0) continue;\n\n    ++res;\n    ++coverage;             // Apply the start now: diff[i] was already read.\n    --diff[min(n, i + 3)];  // Turn off AFTER the last covered position.\n}",
       "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/minimum-lights-to-illuminate-a-road/"
+    },
+    {
+      "id": "road-lights-fixed-coverage",
+      "title": "Minimum Lights to Illuminate a Road: separate fixed coverage before trying DP",
+      "takeaway": "Before adding DP states for coverage from the right, ask which coverage is already fixed. Mark all existing lamps first; then cover the first remaining dark spot with the rightmost new bulb that can reach it.",
+      "details": "LC 3964: existing bulbs have given radii; each new bulb has radius 1. Minimize the number of new bulbs needed to light the whole road.\n\nI started with dp[i] = minimum new bulbs to cover positions 0 through i. My blocker: if there’s no lamp at i, how do I know a lamp to the right won’t cover it? A prefix cost alone doesn’t tell you what coverage extends past the prefix. But an existing lamp to the right isn’t a choice at all: we know its position and radius before we start.\n\nExample: lights = [0, 0, 0, 2, 0]. The bulb at index 3 already lights [1, 4]. Mark that first; now only index 0 needs a new bulb. Compute existing coverage in O(n) with a difference array: for each clipped inclusive interval [L, R], add at L, subtract at R + 1, then take prefix sums.\n\nNow scan for the first remaining dark spot i. A new lamp must cover it. Choose min(i + 1, n - 1). If an optimal plan uses a bulb farther left to cover i, move that bulb to the greedy position. You keep i covered and lose only coverage strictly to its left, where everything is already lit. So no need to branch on where to place the next bulb. Skip the spots it covers and repeat. O(n) time and O(n) extra space.\n\nReusable question: before encoding an uncertainty into a state, is it a real decision or can I compute it from the input?",
+      "tags": [
+        "greedy",
+        "state-design",
+        "prefix-sums"
+      ],
+      "code": null,
+      "language": null,
       "sourceUrl": "https://leetcode.com/problems/minimum-lights-to-illuminate-a-road/"
     }
   ]
