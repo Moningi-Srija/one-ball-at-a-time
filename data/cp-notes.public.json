@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T13:40:40.590Z",
+  "generatedAt": "2026-12-28T15:46:19.318Z",
   "notes": [
     {
       "id": "DP037",
@@ -4759,6 +4759,19 @@
       "code": "int gcdNonnegative(int a, int b) {\n    while (b != 0) {\n        int rem = a % b;\n        a = b;\n        b = rem;\n    }\n    return a;\n}",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/number-of-subarrays-with-bitwise-and-equal-to-gcd-i/"
+    },
+    {
+      "id": "cpp-struct-class-default-access",
+      "title": "C++ struct vs. class: check the default access",
+      "takeaway": "In C++, struct members are public by default; class members are private by default. Use struct for a simple trie node, or add public: to the class if its fields and constructor should be accessible.",
+      "details": "Word Break trie: the enclosing Solution creates a TrieNode and reads its children and isEnd. With class TrieNode and no public: label, those members and the constructor are private. Struct makes them public by default. Both forms can have constructors, methods and explicit public/private sections. Base-class inheritance defaults to public for struct and private for class, too.",
+      "tags": [
+        "cpp",
+        "trees"
+      ],
+      "code": "struct TrieNode {\n    std::vector<TrieNode*> children;\n    bool isEnd = false;\n\n    TrieNode() : children(26, nullptr) {}\n};\n\nclass TrieNodeAsClass {\npublic:\n    std::vector<TrieNodeAsClass*> children;\n    bool isEnd = false;\n\n    TrieNodeAsClass() : children(26, nullptr) {}\n};",
+      "language": "cpp",
+      "sourceUrl": "https://algo.monster/liteproblems/139"
     }
   ]
 }
