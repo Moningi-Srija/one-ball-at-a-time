@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T20:09:10.262Z",
+  "generatedAt": "2026-12-28T20:56:21.752Z",
   "notes": [
     {
       "id": "DP037",
@@ -4813,6 +4813,19 @@
       "code": "int boxRow = r / 3;\nint boxCol = c / 3;\nint boxId = boxRow * 3 + boxCol;",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/valid-sudoku/description/"
+    },
+    {
+      "id": "matrix-window-rolling-column-sums",
+      "title": "2D sliding window: turn a row band into column sums",
+      "takeaway": "For each two-row band, sum each column vertically. Slide a width-3 sum over those column sums to get every 2×3 rectangle in that band. When the band moves down, add the entering row and subtract the leaving one.",
+      "details": "The input is a rectangular matrix. For a given bottom row, col[c] stores the sum in column c over the last two rows (or just the first row while warming up). Once there are two rows, a width-3 sum over col gives the sum of the six cells in a 2×3 rectangle. Add col[right], subtract col[right−3] if present, and write the result only once right ≥ 2. The output index [bottom−1][right−2] is the rectangle’s top-left corner.\n\nExample: rows [1,2,3,4] and [5,6,7,8] give col = [6,8,10,12], so the two rectangle sums are 24 and 30. If row [9,10,11,12] enters, subtract the first row: col becomes [14,16,18,20], giving 48 and 54. O(rows × cols) time and O(cols) extra space excluding the output. Return empty if a 2×3 rectangle cannot fit.",
+      "tags": [
+        "sliding-window",
+        "cpp"
+      ],
+      "code": "std::vector<std::vector<long long>> sums2x3(\n    const std::vector<std::vector<int>>& a) {\n    int rows = static_cast<int>(a.size());\n    if (rows < 2 || a[0].size() < 3) return {};\n    int cols = static_cast<int>(a[0].size());\n\n    std::vector<long long> col(cols, 0);\n    std::vector<std::vector<long long>> ans(\n        rows - 1, std::vector<long long>(cols - 2));\n\n    for (int bottom = 0; bottom < rows; ++bottom) {\n        for (int c = 0; c < cols; ++c) {\n            col[c] += a[bottom][c];             // Entering row\n            if (bottom >= 2) col[c] -= a[bottom - 2][c];\n        }\n        if (bottom == 0) continue;              // Need two rows\n\n        long long sum = 0;\n        for (int right = 0; right < cols; ++right) {\n            sum += col[right];                 // Entering column\n            if (right >= 3) sum -= col[right - 3];\n            if (right >= 2) ans[bottom - 1][right - 2] = sum;\n        }\n    }\n    return ans;\n}",
+      "language": "cpp",
+      "sourceUrl": null
     }
   ]
 }
