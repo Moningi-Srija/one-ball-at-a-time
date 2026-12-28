@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T12:21:11.328Z",
+  "generatedAt": "2026-12-28T12:25:57.666Z",
   "notes": [
     {
       "id": "DP037",
@@ -4678,6 +4678,35 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://leetcode.com/problems/minimum-lights-to-illuminate-a-road/"
+    },
+    {
+      "id": "and-gcd-few-changes",
+      "title": "Why AND and GCD have few changes at a fixed endpoint",
+      "takeaway": "As a subarray grows, every strict AND change clears a bit, and every strict positive GCD change at least halves it. Count the changes, not the subarrays.",
+      "details": "In LC 4155, fix the right endpoint r and move the left endpoint backwards. Start with nums[r] for both AND and GCD. AND can turn a 1 into a 0, but never the reverse. It can therefore change at most as many times as the starting value has set bits.\n\nFor positive inputs, the new GCD d divides the old GCD g. If it changed, d is a proper divisor, so g = k*d for an integer k >= 2. Hence d <= g/2. It can also stay put: gcd(6, 18) = 6, while gcd(6, 9) = 3. A strict decrease is the part that guarantees halving.\n\nThe pair changes only when at least one component changes. With maximum input M, the number of distinct pairs at an endpoint is at most 1 + popcount(nums[r]) + floor(log2(nums[r])), so O(1 + log M). We add the two change bounds, not multiply them: there is just one sequence of left endpoints. Merely knowing that values are non-increasing would not give this bound.",
+      "tags": [
+        "bit-manipulation",
+        "math",
+        "complexity"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/number-of-subarrays-with-bitwise-and-equal-to-gcd-i/"
+    },
+    {
+      "id": "subarray-endpoint-pair-frequencies",
+      "title": "State compression: group equivalent subarrays and count at each endpoint",
+      "takeaway": "At a fixed right endpoint, store each reachable (AND, GCD) pair with its frequency. Equal pairs extend identically. Count matches at every endpoint and keep only prev and curr.",
+      "details": "LC 4155 asks for the number of subarrays whose AND equals their GCD. Two subarrays ending at the same index with the same pair (a, g) respond identically to any future extension: appending x gives (a & x, gcd(g, x)). Store a count, not the individual starts. This merges equivalent states; it is not coordinate compression, which relabels distinct values with dense indices.\n\nFor a new x, the subarrays ending here are exactly the singleton [x] and the previous endpoint’s subarrays extended by x. Start a fresh curr, add one to (x, x), and add each old pair’s whole frequency to its updated pair. Use addition because different groups can land on the same pair. Keep unequal pairs too: they can become equal later.\n\nExample [7, 3, 1]: after 3 there are (3, 3) with count 1 and (3, 1) with count 1. Appending 1 sends both to (1, 1), and the singleton adds one more, so curr has (1, 1) with count 3. Add 3 for that endpoint, not 1 for the number of keys.\n\nAdd the frequencies of equal pairs after EVERY endpoint, then use curr as prev. Each subarray has one right endpoint, so this neither misses nor double counts it. The result uses long long: if every element is the same, all n(n + 1)/2 subarrays qualify.",
+      "tags": [
+        "state-design",
+        "dynamic-programming",
+        "space-optimization",
+        "counting"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/number-of-subarrays-with-bitwise-and-equal-to-gcd-i/"
     }
   ]
 }
