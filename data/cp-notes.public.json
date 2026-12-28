@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T13:35:34.370Z",
+  "generatedAt": "2026-12-28T13:40:40.590Z",
   "notes": [
     {
       "id": "DP037",
@@ -4733,6 +4733,31 @@
       ],
       "code": null,
       "language": null,
+      "sourceUrl": "https://leetcode.com/problems/number-of-subarrays-with-bitwise-and-equal-to-gcd-i/"
+    },
+    {
+      "id": "cpp-range-for-const-reference",
+      "title": "Read map entries with const auto&: no copy, no mutation",
+      "takeaway": "In a range-for loop, auto x copies the element, auto& x borrows it, and const auto& x borrows it read-only. The ampersand avoids the copy; const protects against accidental edits.",
+      "details": "In the AND/GCD frequency DP, we read entries from prev while updating curr. for (const auto& entry : prev) reads the actual entry rather than copying it. entry.first is the (AND, GCD) key and entry.second is its count. With auto& instead, you could modify the count in prev; with const auto& the compiler rejects that. const alone is not a speed optimization: const auto entry would still be a copy.",
+      "tags": [
+        "cpp"
+      ],
+      "code": "for (const auto& entry : prev) {\n    // Read entry.first and entry.second; update curr, not prev.\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/number-of-subarrays-with-bitwise-and-equal-to-gcd-i/"
+    },
+    {
+      "id": "gcd-euclid-remainder",
+      "title": "Euclid’s algorithm: replace repeated subtraction with remainder",
+      "takeaway": "For nonnegative integers and b > 0, gcd(a, b) = gcd(b, a % b). When b becomes 0, return a. The remainder is smaller than b, so the second argument keeps shrinking.",
+      "details": "If a = q*b + r, every common divisor of a and b divides r = a - q*b. Conversely, any divisor common to b and r divides a. So switching to (b, r) preserves the GCD. The remainder performs the repeated subtraction in one step. If b divides a exactly, the remainder is zero and the next step returns b. No need to order a and b first.\n\nTrace: (48, 18) → (18, 12) → (12, 6) → (6, 0), so the GCD is 6. In C++17, std::gcd(a, b) from <numeric> is normally all you need.",
+      "tags": [
+        "math",
+        "cpp"
+      ],
+      "code": "int gcdNonnegative(int a, int b) {\n    while (b != 0) {\n        int rem = a % b;\n        a = b;\n        b = rem;\n    }\n    return a;\n}",
+      "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/number-of-subarrays-with-bitwise-and-equal-to-gcd-i/"
     }
   ]
