@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T20:56:21.752Z",
+  "generatedAt": "2026-12-28T21:27:22.835Z",
   "notes": [
     {
       "id": "DP037",
@@ -4825,6 +4825,18 @@
       ],
       "code": "std::vector<std::vector<long long>> sums2x3(\n    const std::vector<std::vector<int>>& a) {\n    int rows = static_cast<int>(a.size());\n    if (rows < 2 || a[0].size() < 3) return {};\n    int cols = static_cast<int>(a[0].size());\n\n    std::vector<long long> col(cols, 0);\n    std::vector<std::vector<long long>> ans(\n        rows - 1, std::vector<long long>(cols - 2));\n\n    for (int bottom = 0; bottom < rows; ++bottom) {\n        for (int c = 0; c < cols; ++c) {\n            col[c] += a[bottom][c];             // Entering row\n            if (bottom >= 2) col[c] -= a[bottom - 2][c];\n        }\n        if (bottom == 0) continue;              // Need two rows\n\n        long long sum = 0;\n        for (int right = 0; right < cols; ++right) {\n            sum += col[right];                 // Entering column\n            if (right >= 3) sum -= col[right - 3];\n            if (right >= 2) ans[bottom - 1][right - 2] = sum;\n        }\n    }\n    return ans;\n}",
       "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "triplets-fix-one-two-pointers",
+      "title": "Triplet sums: fix one index, then solve a pair",
+      "takeaway": "For a target-sum triplet, sort the values, fix the first index i, then run two pointers on i+1 through n−1 for the remaining target T−a[i].",
+      "details": "Think of it as ‘three choices → fix one → solve two.’ On [-4,-1,0,1,2] with target 0, fixing -1 leaves target 1 for the suffix. Start at 0 and 2: their sum is too large, so move the right pointer left. Now 0 + 1 matches; the triplet is [-1,0,1]. On sorted values, at a sum that is too small, moving the left pointer is safe: pairing that left value with any earlier right candidate cannot increase the sum. The too-large case is symmetric. This gives O(n²) scanning after sorting when looking for existence or distinct value triplets.\n\nOutput matters: if the question wants unique value triplets, skip duplicate values appropriately. If it wants original index triples, keep original indices when sorting and do not skip equal values as if their indices were interchangeable. Many different index triples can have the same values, and listing them can itself take O(n³). The two-pointer move relies on the sorted sum comparison; it does not automatically work for arbitrary triplet conditions.",
+      "tags": [
+        "two-pointers"
+      ],
+      "code": null,
+      "language": null,
       "sourceUrl": null
     }
   ]
