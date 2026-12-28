@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T11:47:50.283Z",
+  "generatedAt": "2026-12-28T12:19:49.347Z",
   "notes": [
     {
       "id": "DP037",
@@ -4650,6 +4650,20 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://leetcode.com/problems/permutation-difference-between-two-strings-ii/description/"
+    },
+    {
+      "id": "sweep-line-vs-difference-array",
+      "title": "Sweep line vs. difference array: turn it on now, off later",
+      "takeaway": "A sweep line processes events in order; a difference array stores those events at integer indices. If you add coverage after reading the current index, update the running count now and schedule the end in diff.",
+      "details": "In Minimum Lights to Illuminate a Road (LC 3964), an existing lamp at j with radius v > 0 covers the inclusive interval [L, R] after clipping it to the road. Record diff[L]++ and diff[R + 1]--. A single running prefix sum gives the number of bulbs covering each position; no separate prefix array is needed. Allocate n + 1 slots so the last stop event can sit at index n.\n\nSweep line is the idea: visit positions in order and update the active state. A difference array is one implementation when the index range is small enough to scan. For huge or sparse coordinates, sort the event positions instead. A sweep can track more than a count, too.\n\nWhen i is dark, greedy adds a radius-1 bulb at min(i + 1, n - 1). It covers the still-relevant positions from i through min(n - 1, i + 2). You have already applied diff[i], so writing diff[i]++ alone will not turn on the bulb. Do coverage++ now. Put the -1 at i + 3 (clamped to n) so i + 2 stays covered. Writing diff[i]++ as well is redundant for this one-pass scan.\n\nExample [0, 0, 0, 0]: at i = 0, turn coverage on immediately and set diff[3]--. The running coverage stays 1 at indices 1 and 2, then drops to 0 at index 3. Add the second bulb there.",
+      "tags": [
+        "prefix-sums",
+        "greedy",
+        "cpp"
+      ],
+      "code": "// diff already contains the events from the existing bulbs.\nint coverage = 0, res = 0;\nfor (int i = 0; i < n; ++i) {\n    coverage += diff[i];\n    if (coverage > 0) continue;\n\n    ++res;\n    ++coverage;             // Apply the start now: diff[i] was already read.\n    --diff[min(n, i + 3)];  // Turn off AFTER the last covered position.\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/minimum-lights-to-illuminate-a-road/"
     }
   ]
 }
