@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T19:29:32.845Z",
+  "generatedAt": "2026-12-28T19:37:03.945Z",
   "notes": [
     {
       "id": "DP037",
@@ -4784,6 +4784,20 @@
         "debugging"
       ],
       "code": "// -1 = unknown, 0 = false, 1 = true\nif (memo[idx] != -1) return memo[idx] == 1;",
+      "language": "cpp",
+      "sourceUrl": "https://algo.monster/liteproblems/139"
+    },
+    {
+      "id": "cpp-trie-unique-ptr-ownership",
+      "title": "Trie nodes: unique_ptr owns, .get() lets you walk",
+      "takeaway": "A trie child slot can own its node with std::unique_ptr. Use .get() for a temporary raw pointer to traverse it. Destroying the owning root cleans up the whole tree, with no manual delete.",
+      "details": "In the Word Break trie, each child has exactly one owner: its parent's child slot. std::make_unique creates the node and gives ownership to that slot. .get() gives you the address without giving up ownership. Don’t delete the borrowed pointer or keep using it after its owner destroys the node. If root is a local variable in wordBreak, it is destroyed when that function exits; destroying its child slots in turn destroys their children. That is scope-based cleanup (RAII), not garbage collection at program exit.",
+      "tags": [
+        "cpp",
+        "trees",
+        "pointers"
+      ],
+      "code": "#include <array>\n#include <memory>\n\nstruct TrieNode {\n    std::array<std::unique_ptr<TrieNode>, 26> children{};\n};\n\nvoid example() {\n    TrieNode root;\n    root.children[0] = std::make_unique<TrieNode>();\n    TrieNode* child = root.children[0].get(); // Borrow, don't own.\n    child->children[1] = std::make_unique<TrieNode>();\n} // Root, child, and grandchild are all cleaned up here.",
       "language": "cpp",
       "sourceUrl": "https://algo.monster/liteproblems/139"
     }
