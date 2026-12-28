@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T19:37:03.945Z",
+  "generatedAt": "2026-12-28T20:09:10.262Z",
   "notes": [
     {
       "id": "DP037",
@@ -4800,6 +4800,19 @@
       "code": "#include <array>\n#include <memory>\n\nstruct TrieNode {\n    std::array<std::unique_ptr<TrieNode>, 26> children{};\n};\n\nvoid example() {\n    TrieNode root;\n    root.children[0] = std::make_unique<TrieNode>();\n    TrieNode* child = root.children[0].get(); // Borrow, don't own.\n    child->children[1] = std::make_unique<TrieNode>();\n} // Root, child, and grandchild are all cleaned up here.",
       "language": "cpp",
       "sourceUrl": "https://algo.monster/liteproblems/139"
+    },
+    {
+      "id": "sudoku-flatten-box-id",
+      "title": "Sudoku box ID: divide into blocks, then flatten",
+      "takeaway": "For a zero-based Sudoku cell (r, c), divide both coordinates by 3 to get the box’s row and column. Then boxId = (r / 3) * 3 + c / 3, giving IDs 0 through 8.",
+      "details": "Integer division maps cell rows 0–2 to box row 0, rows 3–5 to box row 1, and rows 6–8 to box row 2. Columns work the same way. The box ID grid is 0,1,2 / 3,4,5 / 6,7,8. For example, cell (4,7) belongs to box (1,2), so its ID is 5. Divide c by 3 too: using c directly would distinguish cells that belong in the same box.\n\nReusable rule: flatten a zero-based (row, col) in any rectangular grid as row * numberOfColumns + col. Here we flatten the 3-column grid of boxes, not the 9-column grid of individual cells.",
+      "tags": [
+        "math",
+        "cpp"
+      ],
+      "code": "int boxRow = r / 3;\nint boxCol = c / 3;\nint boxId = boxRow * 3 + boxCol;",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/valid-sudoku/description/"
     }
   ]
 }
