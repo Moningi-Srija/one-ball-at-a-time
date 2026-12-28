@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T12:25:57.666Z",
+  "generatedAt": "2026-12-28T13:35:34.370Z",
   "notes": [
     {
       "id": "DP037",
@@ -4703,6 +4703,33 @@
         "dynamic-programming",
         "space-optimization",
         "counting"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/number-of-subarrays-with-bitwise-and-equal-to-gcd-i/"
+    },
+    {
+      "id": "cpp-unordered-map-pair-hasher",
+      "title": "Pair keys in unordered_map: pass a custom hasher",
+      "takeaway": "Use unordered_map<Key, Value, Hasher>. For a pair key, give the hasher an operator() that takes the pair and returns a size_t. Ordered map can already compare pairs.",
+      "details": "In LC 4155, the key is (AND, GCD) and the value is its count. std::map compares the pair by first component and then second. std::unordered_map uses a hash to select a bucket and equality to check the key. The standard library does not provide a default std::hash for std::pair<int, int>.\n\nPairHash is a type passed as the third template argument. Its operator() hashes both integers and combines the results. Equal keys must have equal hashes; different keys can collide, and the map distinguishes them with pair equality. The mix shown is a general-purpose container example, not a guarantee of collision-free hashing.",
+      "tags": [
+        "cpp",
+        "state-design"
+      ],
+      "code": "#include <cstddef>\n#include <functional>\n#include <unordered_map>\n#include <utility>\n\nstruct PairHash {\n    std::size_t operator()(const std::pair<int, int>& p) const noexcept {\n        auto h1 = std::hash<int>{}(p.first);\n        auto h2 = std::hash<int>{}(p.second);\n        return h1 ^ (h2 + 0x9e3779b9u + (h1 << 6) + (h1 >> 2));\n    }\n};\n\nstd::unordered_map<std::pair<int, int>, int, PairHash> freq;",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/number-of-subarrays-with-bitwise-and-equal-to-gcd-i/"
+    },
+    {
+      "id": "cpp-swap-local-dp-maps",
+      "title": "Rolling DP maps: swap the next row in without copying",
+      "takeaway": "When curr is local to one iteration and you’re done reading it, prev.swap(curr) takes the new map without copying its entries. The old prev is destroyed when curr goes out of scope.",
+      "details": "In LC 4155, prev holds the frequencies from the previous endpoint. A fresh local curr holds the new frequencies. Use curr to update the answer first, then swap.\n\nprev = curr copies the new map’s entries. prev.swap(curr) exchanges the maps’ contents in constant time for these standard maps with their default allocators. Afterward, prev has the new row and curr has the old row. The old row still needs to be destroyed, and that happens automatically at the closing brace. Copy assignment also disposes of or reuses old entries; the win from swap is avoiding the copy, not avoiding cleanup.\n\nIf curr were declared outside the loop, it would still contain the old row after the swap and would need to be cleared before reuse. This is the same buffer-swap idea as for vectors, with a local map whose lifetime does the cleanup.",
+      "tags": [
+        "cpp",
+        "dynamic-programming",
+        "space-optimization"
       ],
       "code": null,
       "language": null,
