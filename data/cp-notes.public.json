@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T22:42:43.713Z",
+  "generatedAt": "2026-12-29T11:09:18.476Z",
   "notes": [
     {
       "id": "DP037",
@@ -4857,13 +4857,13 @@
       "id": "patching-array-merge-subset-sum-intervals",
       "title": "Patching Array: merge the subset sums with and without x",
       "takeaway": "If the used numbers cover every sum in [0, reach], adding x also makes [x, x + reach]. These intervals join exactly when x ≤ reach + 1. Fill the first gap with the largest number that can reach it: reach + 1.",
-      "details": "In Patching Array, reach is the end of the uninterrupted coverage from zero using only processed values and patches. Zero always comes from the empty subset. No separate left boundary is needed.\n\nWithout x, keep [0, reach]. With x, shift each old sum by x to make [x, x + reach]. If x ≤ reach + 1, their union has no gap and the new reach is reach + x. If x is bigger, it doesn’t fill the gap and we leave it unconsumed.\n\nUse the next sorted input value for free if it fits. Otherwise, any feasible solution needs some patch p ≤ reach + 1 to make the first missing sum. Replacing p with reach + 1 preserves all sums made by the processed values and p, and covers at least as far right. Other choices can stay the same. After patching, reach becomes 2 × oldReach + 1; do not advance the input index.\n\nTrace: [1,12,15]. Use 1, then patch 2, 4, 8 while waiting for 12: reach goes 1 → 3 → 7 → 15. Then use 12 and 15: reach goes 27 → 42. For n = 50, the next hole is 43, so patch 43 to reach 85. That is four patches. For n = 42, three are enough.\n\nStop when reach ≥ n, not when the input ends. A range-for over nums can miss trailing patches or add unnecessary ones after reaching the goal. Use long long for reach.",
+      "details": "In Patching Array, reach is the end of the uninterrupted coverage from zero using only processed values and patches. Zero always comes from the empty subset. No separate left boundary is needed.\n\nWithout x, keep [0, reach]. With x, shift each old sum by x to make [x, x + reach]. If x ≤ reach + 1, their union has no gap and the new reach is reach + x. If x is bigger, it doesn’t fill the gap and we leave it unconsumed.\n\nUse the next sorted input value for free if it fits. Otherwise, any feasible solution needs some patch p ≤ reach + 1 to make the first missing sum. Replacing p with reach + 1 preserves all sums made by the processed values and p, and covers at least as far right. Other choices can stay the same. After patching, reach becomes 2 × oldReach + 1; do not advance the input index.\n\nTrace: [1,12,15]. Use 1, then patch 2, 4, 8 while waiting for 12: reach goes 1 → 3 → 7 → 15. Then use 12 and 15: reach goes 27 → 42. For n = 50, the next hole is 43, so patch 43 to reach 85. That is four patches. For n = 42, three are enough.\n\nStop when reach ≥ n, not when the input ends. A range-for over nums can miss trailing patches or add unnecessary ones after reaching the goal. Use long long for reach.\n\nSingle-loop implementation: each round either consumes one input value or patches the first missing sum. When the array is exhausted, the same else branch keeps patching. In a range-for version, return immediately if a patch reaches n: an unused value still too large to fit must not be added to reach. That extra addition doesn’t change the patch count if you exit immediately, but it no longer describes continuous coverage.",
       "tags": [
         "greedy",
         "state-design"
       ],
-      "code": null,
-      "language": null,
+      "code": "class Solution {\npublic:\n    int minPatches(std::vector<int>& nums, int n) {\n        long long reach = 0;\n        std::size_t i = 0;\n        int patches = 0;\n\n        while (reach < n) {\n            long long miss = reach + 1;\n            if (i < nums.size() && nums[i] <= miss) {\n                reach += nums[i++];\n            } else {\n                reach += miss;\n                ++patches;\n            }\n        }\n        return patches;\n    }\n};",
+      "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/patching-array/description/"
     }
   ]
