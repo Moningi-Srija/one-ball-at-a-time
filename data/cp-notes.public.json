@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T11:09:18.476Z",
+  "generatedAt": "2026-12-29T19:12:48.398Z",
   "notes": [
     {
       "id": "DP037",
@@ -4865,6 +4865,20 @@
       "code": "class Solution {\npublic:\n    int minPatches(std::vector<int>& nums, int n) {\n        long long reach = 0;\n        std::size_t i = 0;\n        int patches = 0;\n\n        while (reach < n) {\n            long long miss = reach + 1;\n            if (i < nums.size() && nums[i] <= miss) {\n                reach += nums[i++];\n            } else {\n                reach += miss;\n                ++patches;\n            }\n        }\n        return patches;\n    }\n};",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/patching-array/description/"
+    },
+    {
+      "id": "recursive-leaf-return",
+      "title": "After filling a segment-tree leaf, return",
+      "takeaway": "Handling a base case doesn't stop recursion by itself. In a void segment-tree build, fill the leaf when l == r, then return before splitting.",
+      "details": "Dry-run a one-element range [5, 5]. Its midpoint is 5, so without the return, the left recursive call gets [5, 5] again. The range never shrinks and the child index can go out of bounds. Quick check for any recursive function: after handling the base case, can execution still reach a recursive call? An explicit return or an else branch prevents that fallthrough.",
+      "tags": [
+        "recursion",
+        "segment-tree",
+        "debugging"
+      ],
+      "code": "if (l == r) {\n    segtree[idx] = makeLeaf(nums[l]);\n    return;\n}\n// Split and recurse only for a non-leaf range.",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/number-of-subarrays-with-bitwise-and-equal-to-gcd-ii/description/"
     }
   ]
 }
