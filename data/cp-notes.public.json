@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-30T19:17:06.515Z",
+  "generatedAt": "2026-12-30T19:48:52.286Z",
   "notes": [
     {
       "id": "DP037",
@@ -4917,6 +4917,19 @@
       "code": "// After sorting both vectors by position:\nfor (int k = 0; k < n; ++k) {\n    rank[start[k].second] = k;\n}\n// While printing the ant at input index i:\nauto [pos, dir] = finish[rank[i]];",
       "language": "cpp",
       "sourceUrl": null
+    },
+    {
+      "id": "asteroid-collision-recheck-stack-top",
+      "title": "Asteroid Collision: recheck the stack top after a pop",
+      "takeaway": "Scan left to right and keep the survivors in a stack. A new negative asteroid can hit a positive top. If it destroys the top and survives, check the new top with the same asteroid instead of rescanning.",
+      "details": "A positive stack top is to the left of the incoming negative asteroid, so they move toward each other. Reversing those signs means they move apart. With [5, 5, -10], -10 pops both 5s and then gets pushed. If the sizes tie, pop the top and mark the incoming asteroid dead; if the top is bigger, only the incoming asteroid dies. Push the incoming asteroid only if it survives. The stack need not be empty: [5, 10, -5] leaves [5, 10]. The nested loop is linear overall: a successful iteration either pops a survivor or ends the current asteroid's turn.",
+      "tags": [
+        "state-design",
+        "complexity"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/asteroid-collision/description/"
     }
   ]
 }
