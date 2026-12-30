@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-30T14:06:00.800Z",
+  "generatedAt": "2026-12-30T19:17:06.515Z",
   "notes": [
     {
       "id": "DP037",
@@ -4904,6 +4904,19 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://leetcode.com/problems/last-moment-before-all-ants-fall-out-of-a-plank/"
+    },
+    {
+      "id": "piotr-ants-restore-identities-by-rank",
+      "title": "Piotr’s Ants: restore identities by left-to-right rank",
+      "takeaway": "For equal-speed bouncing ants, sort the starts and the pass-through finishes by position, then match them by rank. Keep the direction with the finish and the original input index with the start.",
+      "details": "RELATIVE ORDER: Equal-speed bouncing ants have the same unlabeled paths as ants that pass through each other, but real ants never overtake. Sort start pairs (position, input index) and finish pairs (projected position, direction) by position. Match the sorted lists slot by slot.\n\nDIRECTION: Project p - T for L or p + T for R. Carry the direction along with that projected position when sorting; do not use the matched ant's starting direction. Equal finish positions on the pole mean Turning. Leave off-pole finishes in the sorted list until after matching, or the slots shift.\n\nINPUT INDEX VS. SLOT: With input 6 L, then 2 R and T = 3, sorted starts are (2, 1), (6, 0); sorted finishes are (3, L), (5, R). Set rank[1] = 0 and rank[0] = 1. Print in input order: index 0 looks up slot 1 and prints 5 R; index 1 looks up slot 0 and prints 3 L. Input index says who to print; rank says where to look.",
+      "tags": [
+        "reconstruction",
+        "state-design"
+      ],
+      "code": "// After sorting both vectors by position:\nfor (int k = 0; k < n; ++k) {\n    rank[start[k].second] = k;\n}\n// While printing the ant at input index i:\nauto [pos, dir] = finish[rank[i]];",
+      "language": "cpp",
+      "sourceUrl": null
     }
   ]
 }
