@@ -90,6 +90,50 @@ test('demo persists goals, safe create retries, revisions, claims and undo witho
   await assert.rejects(request('', 'POST', input()), /quota/); assert.equal(storage.getItem(DEMO_KEY), raw);
 });
 
+test('demo claim history survives undo, title edits, a second claim and card removal', async () => {
+  const storage = memory(), tasks = [task('funded', 50)];
+  const original = goal({ target: 50, title: 'First title', claimedAt: NOW.toISOString(), claimedPoints: 50, revision: 1 });
+  storage.setItem(DEMO_KEY, JSON.stringify({ goals: [original] }));
+  let instant = NOW;
+  const createStore = () => createDemoStore(storage, () => tasks, () => ID, () => instant);
+  const { request } = createStore();
+  const base = '/api/reward-goals', cardPath = `${base}/${ID}`;
+  const first = { title: 'First title', points: 50, claimedAt: NOW.toISOString(), undoneAt: null };
+  // Legacy demo state already claimed the card, but never saved any history.
+  assert.deepEqual((await request(base)).claims, [first]);
+  assert.deepEqual((await request(base)).claims, [first], 'loading never adds the same legacy claim twice');
+  instant = new Date(+NOW + 1000);
+  const undone = (await request(`${cardPath}/unclaim`, { method: 'POST', body: { revision: 1 } })).goal;
+  const firstUndone = { ...first, undoneAt: instant.toISOString() };
+  const edited = (await request(cardPath, { method: 'PATCH', body: { revision: undone.revision, title: '<b>Second title</b>',
+    target: 50, shape: 'clock', color: 'rose' } })).goal;
+  instant = new Date(+NOW + 2000);
+  const body = { revision: edited.revision };
+  const saved = storage.getItem(DEMO_KEY), write = storage.setItem;
+  storage.setItem = () => { throw new Error('quota'); };
+  await assert.rejects(request(`${cardPath}/claim`, { method: 'POST', body }), /quota/);
+  assert.equal(storage.getItem(DEMO_KEY), saved);
+  storage.setItem = write;
+  const claimed = (await request(`${cardPath}/claim`, { method: 'POST', body })).goal;
+  await assert.rejects(request(`${cardPath}/claim`, { method: 'POST', body }), error => error.status === 409);
+  await request(`${cardPath}/claim`, { method: 'POST', body: { revision: claimed.revision } });
+  await request(cardPath, { method: 'DELETE', body: { revision: claimed.revision } });
+  assert.deepEqual(await createStore().request(base), { goals: [], claims: [
+    { title: '<b>Second title</b>', points: 50, claimedAt: instant.toISOString(), undoneAt: null }, firstUndone,
+  ] });
+  assert.deepEqual(tasks, [task('funded', 50)]);
+});
+
+test('removing a legacy claimed card before reading the demo list still keeps its claim', async () => {
+  const storage = memory();
+  const claimedAt = NOW.toISOString();
+  storage.setItem(DEMO_KEY, JSON.stringify({ goals: [goal({ claimedAt, claimedPoints: 200, revision: 1 })] }));
+  const { request } = createDemoStore(storage, () => [], () => ID, () => NOW);
+  const base = '/api/reward-goals';
+  await request(`${base}/${ID}`, { method: 'DELETE', body: { revision: 1 } });
+  assert.deepEqual(await request(base), { goals: [], claims: [{ title: 'Alarm clock', points: 200, claimedAt, undoneAt: null }] });
+});
+
 test('schema preserves existing data and all eight endpoints authenticate before accessing reward data', async t => {
   const queries = []; await initRewardGoalsSchema({ query: async sql => queries.push(sql) });
   assert.match(queries.join(''), /CREATE TABLE IF NOT EXISTS reward_goals/);
@@ -97,9 +141,11 @@ test('schema preserves existing data and all eight endpoints authenticate before
   assert.match(queries.join(''), /ADD COLUMN IF NOT EXISTS sort_order INTEGER/);
   assert.match(queries.join(''), /WHERE goal.id=positions.id AND goal.sort_order IS NULL/);
   assert.match(queries.join(''), /CREATE TABLE IF NOT EXISTS reward_funding/);
+  assert.match(queries.join(''), /CREATE TABLE IF NOT EXISTS reward_claims/);
   const routes = [], auth = () => {};
   const app = Object.fromEntries(['get','post','patch','delete'].map(method => [method, (path, ...handlers) => routes.push({ path, handlers })]));
-  const store = { list: async () => [goal()], create: async value => value, edit: async (_id, value) => value,
+  const collection = { goals: [goal()], claims: [{ title: 'Clock', points: 50, claimedAt: NOW.toISOString(), undoneAt: null }] };
+  const store = { list: async () => collection, create: async value => value, edit: async (_id, value) => value,
     claim: async (_id, value, undo) => ({ ...value, undo: !!undo }), remove: async () => ({ ok: true }), reorder: async () => [goal()],
     transfer: async () => ({ goals: [goal()] }) };
   registerRewardGoalsRoutes(app, auth, store); assert.equal(routes.length, 8);
@@ -109,6 +155,7 @@ test('schema preserves existing data and all eight endpoints authenticate before
     assert.equal(route.handlers[0], auth);
     const res = response(); await route.handlers[1]({ params: { id: ID }, body: { revision: 0 } }, res); assert.equal(res.code, 200);
   }
+  const listed = response(); await routes[0].handlers[1]({}, listed); assert.deepEqual(listed.body, collection);
   store.list = async () => { throw new RewardGoalError(409, 'Reload'); };
   const conflict = response(); await routes[0].handlers[1]({}, conflict); assert.equal(conflict.code, 409);
   t.mock.method(console, 'error', () => {});

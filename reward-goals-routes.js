@@ -8,7 +8,7 @@ function registerRewardGoalsRoutes(app, requireAuth, store) {
       res.status(500).json({ error: 'reward_goal_failed', message: 'Could not load or save rewards. Please try again.' });
     }
   };
-  app.get('/api/reward-goals', requireAuth, handle(async () => ({ goals: await store.list() })));
+  app.get('/api/reward-goals', requireAuth, handle(() => store.list()));
   app.post('/api/reward-goals', requireAuth, handle(async req => ({ goal: await store.create(req.body) })));
   app.post('/api/reward-goals/transfers', requireAuth, handle(req => store.transfer(req.body)));
   app.patch('/api/reward-goals/order', requireAuth, handle(async req => ({ goals: await store.reorder(req.body) })));

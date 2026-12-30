@@ -14,6 +14,12 @@ The shared pure functions in `reward-goals-logic.js` power both the browser demo
 - **Fractional points:** integer hundredths conserve points. The last hundredth rotates, so a 0.25-point split may read 0.09 / 0.08 / 0.08, with the next rounding remainder going to another goal.
 - **No offline progress loss:** the next Rewards load reconciles saved work; create/edit/claim/remove also reconcile before changing membership or capacity.
 
+## Reward history
+
+Every successful claim records the reward's title, points and claim time as a separate receipt. Removing the card or editing it after an undo doesn't rewrite that snapshot. Undo keeps the receipt and marks it undone; claiming again adds a new receipt. Claim state and receipt changes use the same transaction (one storage write in the demo), and revision checks prevent duplicate claims from competing devices. Claim history does not participate in point allocation.
+
+Startup backfills receipts for existing claimed cards without duplicating them. The demo backfills from its existing local data. Claims deleted or undone before this history existed are not reconstructable. The authenticated reward collection returns claim history newest first alongside the live cards.
+
 ## Point transfers
 
 Choose **Transfer points** on a reward with available points. The dialog lets you choose the source and destination, enter a positive amount with up to two decimal places, and check both resulting balances before saving. Only unclaimed rewards can give or receive points. A transfer cannot overdraw the source or take the destination above its target. A fully funded but unclaimed source can give points and resume receiving future equal shares.

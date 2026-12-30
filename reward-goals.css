@@ -45,6 +45,14 @@
 .rg-card.is-claimed .rg-liquid, .rg-card.is-claimed .rg-image-level, .rg-card.is-claimed .rg-wave, .rg-card.is-claimed .rg-art::after { animation: none; }
 .rg-collected { margin-top: 30px; }
 .rg-collected summary { cursor: pointer; font: 500 18px var(--serif); color: var(--rg-ink); padding: 10px 0; }
+.rg-history { margin: 0 0 20px; padding: 12px 16px; border: 1px solid #ead6e1; border-radius: 14px; background: #fffafdf0; }
+.rg-history summary { cursor: pointer; color: var(--rg-ink); font: 500 16px/1.5 var(--serif); }
+.rg-history .rg-intro { margin-top: 8px; }
+.rg-history-list { margin: 8px 0 0; padding: 0; list-style: none; }
+.rg-history-entry { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 10px 0; border-top: 1px solid #ead6e1; font: 400 12px/1.5 var(--sans); color: var(--text-dim); }
+.rg-history-entry strong { flex: 1 1 180px; color: var(--rg-ink); overflow-wrap: anywhere; }
+.rg-history-meta { display: flex; gap: 4px 12px; flex-wrap: wrap; }
+.rg-history-status { padding: 2px 7px; border-radius: 999px; background: #f8eaf1; color: var(--rg-ink); }
 .rg-empty { padding: 35px; background: #fffbfd; border: 1px dashed #dcb9cc; border-radius: 20px; }
 .rg-empty h3 { font: 500 22px var(--serif); margin: 0 0 10px; }
 .rg-empty p { color: var(--text-dim); font-size: 13px; margin-bottom: 18px; }

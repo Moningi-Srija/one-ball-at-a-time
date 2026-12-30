@@ -9,6 +9,9 @@
   const fail = (status, message) => Object.assign(new Error(message), { status });
   const checked = result => { if (!result.ok) throw fail(400, result.error); return result.value; };
   const number = value => Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const claimReceipt = goal => ({ rewardId: goal.id, claimRevision: goal.revision, title: goal.title,
+    claimedAt: goal.claimedAt, points: goal.claimedPoints, undoneAt: null });
+  const publicClaim = ({ title, claimedAt, points, undoneAt }) => ({ title, claimedAt, points, undoneAt });
   function createDemoStore(storage, getTasks, uuid, now = () => new Date()) {
     const marks = () => {
       const raw = storage.getItem('one-ball-habits-demo-v1');
@@ -19,6 +22,8 @@
       if (raw) {
         const state = JSON.parse(raw);
         if (!Array.isArray(state.goals)) throw new Error('Could not read demo rewards. Nothing was overwritten.');
+        if (state.claims === undefined) state.claims = state.goals.filter(goal => goal.claimedAt).map(claimReceipt);
+        if (!Array.isArray(state.claims)) throw new Error('Could not read demo reward history. Nothing was overwritten.');
         return state;
       }
       const instant = now(), weekAgo = new Date(instant.getTime() - 7 * 86400000);
@@ -28,7 +33,7 @@
         { title: 'Pink racerback sports bra', target: 200, shape: 'sports_bra', color: 'rose' },
         { title: 'Pink pearl nails', target: 100, shape: 'nails', color: 'rose' },
       ].map(item => ({ ...item, id: uuid(), timeZone: 'UTC', ...Logic.startDetails('UTC', [], weekAgo), revision: 0, claimedAt: null, claimedPoints: null }));
-      const state = { goals, funding: Logic.emptyFunding() }; storage.setItem(DEMO_KEY, JSON.stringify(state)); return state;
+      const state = { goals, funding: Logic.emptyFunding(), claims: [] }; storage.setItem(DEMO_KEY, JSON.stringify(state)); return state;
     }
     return {
       async request(path, { method = 'GET', body } = {}) {
@@ -56,7 +61,10 @@
         if (!match) throw fail(404, 'Unknown reward request.');
         const [, id, action] = match;
         if (!id && method === 'GET') {
-          storage.setItem(DEMO_KEY, JSON.stringify(state)); return { goals: state.goals.map(project) };
+          storage.setItem(DEMO_KEY, JSON.stringify(state));
+          const claims = [...state.claims].sort((a, b) => b.claimedAt.localeCompare(a.claimedAt)
+            || b.claimRevision - a.claimRevision || a.rewardId.localeCompare(b.rewardId));
+          return { goals: state.goals.map(project), claims: claims.map(publicClaim) };
         }
         let goal = state.goals.find(item => item.id === id), response;
         if (!id && method === 'POST') {
@@ -79,7 +87,17 @@
           } else if (method === 'POST' && action) {
             const current = project(goal), undo = action === 'unclaim';
             if (!undo && !current.ready) throw fail(409, 'Keep going—this reward has not reached its target yet.');
-            if (!!goal.claimedAt !== !undo) Object.assign(goal, { claimedAt: undo ? null : instant.toISOString(), claimedPoints: undo ? null : current.earned, revision: goal.revision + 1 });
+            if (!!goal.claimedAt !== !undo) {
+              const timestamp = instant.toISOString();
+              if (undo) {
+                const receipt = state.claims.find(item => item.rewardId === goal.id && item.claimRevision === goal.revision
+                  && item.claimedAt === goal.claimedAt && !item.undoneAt);
+                if (!receipt) throw new Error('The reward claim receipt is missing. Nothing was changed.');
+                receipt.undoneAt = timestamp;
+              }
+              Object.assign(goal, { claimedAt: undo ? null : timestamp, claimedPoints: undo ? null : current.earned, revision: goal.revision + 1 });
+              if (!undo) state.claims.push(claimReceipt(goal));
+            }
             response = { goal: project(goal) };
           } else if (method === 'DELETE' && !action) { state.goals = state.goals.filter(item => item.id !== id); response = { ok: true }; }
           else throw fail(400, 'Unknown reward action.');
@@ -96,6 +114,7 @@
       setItem: (key, value) => win.localStorage.setItem(key, value), removeItem: key => win.localStorage.removeItem(key) }, getDemoTasks, uuid) : null;
     const send = demoStore ? demoStore.request : request;
     let goals = [], active = false, loading = false, busy = false, dragging = false, cancelDrag = null, generation = 0, error = '', dialog = null, returnFocus = null;
+    let claims = null;
     const el = (tag, cls, text) => { const node = doc.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
     const button = (label, action, cls = 'btn ghost small') => { const node = el('button', cls, label); node.type = 'button'; node.addEventListener('click', action); return node; };
     function closeDialog() { dialog?.remove(); dialog = null; returnFocus?.focus(); returnFocus = null; }
@@ -116,7 +135,7 @@
       try {
         const result = await action();
         if (!active || token !== generation) return;
-        goals = validateGoals(result.goals); closeDialog(); toast(message);
+        applyCollection(result); closeDialog(); toast(message);
       } catch (err) {
         if (active && token === generation) {
           formError.textContent = err.message;
@@ -124,7 +143,7 @@
           if (err.status === 409) {
             try {
               const result = await send('/api/reward-goals');
-              if (active && token === generation) goals = validateGoals(result.goals);
+              if (active && token === generation) applyCollection(result);
             } catch { /* Keep the last known data; the error stays visible. */ }
           }
         }
@@ -141,7 +160,7 @@
       try {
         const result = await send('/api/reward-goals/order', { method: 'PATCH', body: { ids, previousIds } });
         if (!active || token !== generation) return;
-        goals = validateGoals(result.goals); toast('Reward order saved.');
+        applyCollection(result); toast('Reward order saved.');
       } catch (err) {
         if (!active || token !== generation) return;
         goals = previous; error = err.message;
@@ -149,7 +168,7 @@
         if (err.status === 409) {
           try {
             const result = await send('/api/reward-goals');
-            if (active && token === generation) goals = validateGoals(result.goals);
+            if (active && token === generation) applyCollection(result);
           } catch { /* Keep the last known order and show the original error. */ }
         }
       } finally {
@@ -266,12 +285,33 @@
         actions.append(button('Transfer points', () => transfer(goal)));
       }
       actions.append(button('Remove', () => {
-        if (win.confirm(`Remove “${goal.title}”? Its allocated points won't transfer to other rewards. Your task and habit scores stay untouched.`)) mutate(goal, 'delete');
+        const explanation = goal.claimedAt ? 'Your claim stays in Reward history.' : "Its allocated points won't transfer to other rewards.";
+        if (win.confirm(`Remove “${goal.title}”? ${explanation} Your task and habit scores stay untouched.`)) mutate(goal, 'delete');
       }, 'btn ghost small rg-remove'));
       for (const control of actions.children) control.disabled = busy || loading;
       body.append(actions); node.append(visual, body); reorderControls(node, goal); return node;
     }
+    function renderHistory(open) {
+      const history = el('details', 'rg-history'); history.open = open;
+      history.append(el('summary', '', `Reward history · ${claims.length} ${claims.length === 1 ? 'claim' : 'claims'}`));
+      if (!claims.length) {
+        history.append(el('p', 'rg-intro', 'Your first claim will be saved here.')); return history;
+      }
+      history.append(el('p', 'rg-intro', 'Your claims stay here even if you remove the reward card.'));
+      const list = el('ul', 'rg-history-list');
+      for (const claim of claims) {
+        const item = el('li', 'rg-history-entry');
+        const date = el('time', '', new Date(claim.claimedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
+        date.dateTime = claim.claimedAt;
+        const meta = el('div', 'rg-history-meta');
+        meta.append(date, el('span', '', `${number(claim.points)} pts`));
+        item.append(el('strong', '', claim.title), meta, el('span', 'rg-history-status', claim.undoneAt ? 'Undone' : 'Claimed'));
+        list.append(item);
+      }
+      history.append(list); return history;
+    }
     function render() {
+      const historyOpen = panel.querySelector('.rg-history')?.open || false;
       panel.replaceChildren(); panel.classList.add('rg-panel');
       const hero = el('div', 'rg-hero'), intro = el('div');
       intro.append(el('p', 'rg-eyebrow', 'REWARDS · MAKE THE EFFORT TANGIBLE'), el('h2', '', 'Good work. Good things.'),
@@ -283,6 +323,7 @@
       const status = el('p', 'rg-status', error || (loading ? 'Refreshing your rewards…' : busy ? 'Saving…' : 'Your rewards, your order. Pull ⠿ to move a card, or tap it for arrows.'));
       status.id = 'rewardOrderHint'; status.setAttribute('role', 'status'); panel.append(status);
       if (error) panel.append(button('Retry loading', () => load()));
+      if (claims) panel.append(renderHistory(historyOpen));
       const current = goals.filter(goal => !goal.claimedAt), collected = goals.filter(goal => goal.claimedAt);
       if (!current.length && !loading && !error) {
         const empty = el('div', 'rg-empty'); empty.append(el('h3', '', 'What would you love to look forward to?'), el('p', '', 'Pick a treat, set a points target, then let your everyday work fill it.'));
@@ -309,10 +350,21 @@
         ids.add(goal.id); return goal;
       });
     }
+    function applyCollection(result) {
+      const nextGoals = validateGoals(result.goals);
+      if (result.claims !== undefined) {
+        const validDate = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
+        if (!Array.isArray(result.claims) || !result.claims.every(item => item && typeof item.title === 'string'
+          && Number.isFinite(item.points) && item.points > 0 && validDate(item.claimedAt)
+          && (item.undoneAt === null || validDate(item.undoneAt)))) throw new Error('Could not read your reward history.');
+        claims = result.claims;
+      }
+      goals = nextGoals;
+    }
     async function load() {
       if (!active || busy || dragging) return;
       const token = ++generation; loading = true; error = ''; render();
-      try { const result = await send('/api/reward-goals'); if (active && token === generation) goals = validateGoals(result.goals); }
+      try { const result = await send('/api/reward-goals'); if (active && token === generation) applyCollection(result); }
       catch (err) { if (active && token === generation) { error = err.message; if (err.status === 401) onUnauthorized(); } }
       finally { if (active && token === generation) { loading = false; render(); } }
     }
@@ -323,8 +375,8 @@
         await send(`/api/reward-goals/${goal.id}${action === 'delete' ? '' : '/' + action}`, { method: action === 'delete' ? 'DELETE' : 'POST', body: { revision: goal.revision } });
         const result = await send('/api/reward-goals');
         if (!active || token !== generation) return;
-        goals = validateGoals(result.goals);
-        toast(action === 'claim' ? 'A little promise to yourself, kept ✨' : action === 'delete' ? 'Reward removed. Your points are untouched.' : 'Claim undone.');
+        applyCollection(result);
+        toast(action === 'claim' ? 'Claim saved in Reward history ✨' : action === 'delete' ? 'Reward removed. Your points are untouched.' : 'Claim marked undone in Reward history.');
       } catch (err) { if (active && token === generation) { error = err.message; if (err.status === 401) onUnauthorized(); } }
       finally { if (active && token === generation) { busy = false; render(); } }
     }
@@ -421,7 +473,7 @@
     win.setInterval(refresh, 60000);
     render();
     return { open() { active = true; return load(); }, refresh,
-      close() { active = false; generation++; cancelDrag?.(); busy = false; loading = false; goals = []; error = ''; closeDialog(); render(); },
+      close() { active = false; generation++; cancelDrag?.(); busy = false; loading = false; goals = []; claims = null; error = ''; closeDialog(); render(); },
       resetDemo() { demoStore?.reset(); } };
   }
   return { DEMO_KEY, createDemoStore, mount };
