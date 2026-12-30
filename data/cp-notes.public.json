@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T19:51:37.616Z",
+  "generatedAt": "2026-12-30T14:06:00.800Z",
   "notes": [
     {
       "id": "DP037",
@@ -4891,6 +4891,19 @@
       "code": null,
       "language": null,
       "sourceUrl": null
+    },
+    {
+      "id": "ant-collisions-swap-identities",
+      "title": "Ants on a plank: bouncing only swaps identities",
+      "takeaway": "When two equal-speed ants meet and instantly turn around, the outgoing paths are the same as if they passed through each other. Only the ant identities swap, so the fall times are unchanged.",
+      "details": "Immediately after a collision there is still one ant moving left and one moving right from the same point. Ignoring names, bouncing and passing through give the same positions and directions at each time. The ants do move; it is the two models that match. For the last fall time, use each ant's initial direction: an ant at p takes p seconds to exit left or n - p seconds to exit right. Take the maximum. If the question asks which named ant falls last, ignoring labels is not enough.",
+      "tags": [
+        "math",
+        "state-design"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/last-moment-before-all-ants-fall-out-of-a-plank/"
     }
   ]
 }
