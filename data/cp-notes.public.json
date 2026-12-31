@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T21:42:41.052Z",
+  "generatedAt": "2026-12-31T22:33:33.821Z",
   "notes": [
     {
       "id": "DP037",
@@ -5022,6 +5022,21 @@
       "code": "// In a singly linked list class that owns its nodes via raw pointers.\n~LinkedList() {\n    while (head) {\n        Node* doomed = head;\n        head = head->next;\n        delete doomed;\n    }\n}",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/lru-cache/description/"
+    },
+    {
+      "id": "triangle-binary-search-to-sweep",
+      "title": "Valid Triangle Number: replace binary searches with one sweep per largest side",
+      "takeaway": "After sorting, fixing the two smaller sides and binary-searching the third costs O(n² log n). Fix the largest side instead: two inward pointers count all its valid pairs in one O(n) sweep, for O(n²) total.",
+      "details": "For sorted sides a ≤ b ≤ c, require a + b > c. In the binary-search version, fix i < j and use lower_bound for nums[i] + nums[j] in the suffix after j. It returns the first invalid third side, including equality. Count the preceding positions in that suffix.\n\nIn the sweep, fix k as the largest-side index. Start left = 0, right = k - 1. If nums[left] + nums[right] > nums[k], every index in [left, right) also works with right. Add right - left in one operation, then decrement right. Otherwise even the largest available partner fails for left, so increment left. Two equal values at different indices can still give different triplets.\n\nWHY NOT CUBIC? Each iteration shrinks right - left by exactly one, so the sweep takes k - 1 iterations (no early exits). Across k = 2 through n - 1 that is (n - 2)(n - 1)/2 iterations for n ≥ 3. Adding a batch does not enumerate its pairs. Sorting costs O(n log n) and does not dominate.",
+      "tags": [
+        "two-pointers",
+        "binary-search",
+        "counting",
+        "complexity"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/valid-triangle-number/description/"
     }
   ]
 }
