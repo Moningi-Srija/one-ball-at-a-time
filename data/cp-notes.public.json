@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T21:22:19.563Z",
+  "generatedAt": "2026-12-31T21:23:25.419Z",
   "notes": [
     {
       "id": "DP037",
@@ -4987,7 +4987,7 @@
       "id": "push-dominoes-nearest-non-dot",
       "title": "Push Dominoes: the nearer valid push wins",
       "takeaway": "For each upright domino, find the nearest non-dot on either side. The left one must be R and the right one must be L to send a push toward the dot. The earlier valid push wins; ties stay upright.",
-      "details": "QUESTION: Given a line of dominoes marked L (initially pushed left), R (initially pushed right), or . (upright), return the final string. A falling domino pushes its neighbor one second later; simultaneous opposite pushes leave an upright domino standing.\n\nIDEA: Scan from each direction, keeping the last original non-dot seen. A nearer non-dot blocks any farther push from that side, even if it points away. Distance is arrival time. Use infinity for a missing push, not zero. In RR.L, the dot receives both pushes at time 1 and stays upright. In R..L, the earlier arrival for each dot gives RRLL. Two scans plus one decision pass take O(n) time; the two arrays take O(n) space.",
+      "details": "QUESTION: Given a line of dominoes marked L (initially pushed left), R (initially pushed right), or . (upright), return the final string. A falling domino pushes its neighbor one second later; simultaneous opposite pushes leave an upright domino standing.\n\nIDEA: Scan from each direction, keeping the last original non-dot seen. A nearer non-dot blocks any farther push from that side, even if it points away. Distance is arrival time. Use infinity for a missing push, not zero. In RR.L, the dot receives both pushes at time 1 and stays upright. In R..L, the earlier arrival for each dot gives RRLL. Two scans plus one decision pass take O(n) time; the two arrays take O(n) space.\n\nONE ARRAY, TWO PASSES: Save the left-side arrival times in an array. On the right-to-left pass, keep the nearest original non-dot on the right in one variable. Compute the right-side arrival time and resolve each dot immediately. This removes the right array and the separate decision pass. Read source directions from the original string, not from the result. Time and extra space are still O(n).\n\nONE SCAN, NO ARRIVAL ARRAYS: A different option is to resolve each run of dots as soon as you see its right boundary. Between equal directions, fill the entire run that way; between L and R, neither push reaches the run; between R and L, fill inward and leave a middle dot if they tie. Treat the outside boundaries as a virtual L on the left and R on the right. Every run is filled at most once, so this is still O(n), with O(1) extra space apart from the result.",
       "tags": [
         "strings",
         "state-design"
