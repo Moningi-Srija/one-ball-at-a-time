@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T16:47:37.722Z",
+  "generatedAt": "2026-12-31T19:32:45.457Z",
   "notes": [
     {
       "id": "DP037",
@@ -4956,6 +4956,19 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://leetcode.com/problems/domino-and-tromino-tiling/"
+    },
+    {
+      "id": "robot-collisions-process-vs-output-order",
+      "title": "Robot Collisions: process by position, output by input index",
+      "takeaway": "Sort robot indices by position to simulate collisions. Keep original indices in the survivor stack, then sort the surviving indices numerically before reading their final healths.",
+      "details": "The stack holds survivors of the processed prefix, in position order. An incoming left-mover can collide with a right-moving top. If the incoming robot wins, pop the top, decrement the incoming robot's health, and check the new top with that updated health. A tie removes both. A surviving left-mover can stay in this all-survivors stack; a later left-mover stops at a left-moving top.\n\nThe stack answers who can fight; original indices tell you which health to update and how to order the answer. A sorted position rank is not an index into healths, and writing healths into unread stack slots can destroy robot IDs. Collect survivor IDs separately and sort them before looking up healths. For positions [5,4,3,2,1], healths [2,17,9,15,10], and directions RRRRR, there are no collisions: the answer is [2,17,9,15,10], not the reverse.",
+      "tags": [
+        "state-design",
+        "reconstruction"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/robot-collisions/description/"
     }
   ]
 }
