@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T21:40:45.370Z",
+  "generatedAt": "2026-12-31T21:42:41.052Z",
   "notes": [
     {
       "id": "DP037",
@@ -5007,6 +5007,19 @@
         "cpp"
       ],
       "code": "// Doubly linked list with dummy head and tail. x must be a real node.\nvoid detach(Node* x) {\n    x->prev->next = x->next;\n    x->next->prev = x->prev;\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/lru-cache/description/"
+    },
+    {
+      "id": "linked-list-destructor-ownership",
+      "title": "A linked-list destructor deletes what the class owns",
+      "takeaway": "Decide who owns each node. Unlinking does not free it, and destroying a raw pointer does not delete the node it points to.",
+      "details": "OWNING LINKED LIST: If your class allocates its nodes with new, reclaim each remaining node in the destructor. Save or advance to next before deleting the current node; reading its next afterward is use-after-free. For a doubly linked list, walk in one direction and delete each owned node once. prev is a link, not a second owner. If your class has owning raw pointers, don't allow default shallow copying: disable copying or implement a deep copy, or both objects will try to delete the same nodes.\n\nLRU CACHE: On eviction, unlink the real node, erase its key from the map, then delete it. When the cache itself dies, delete the remaining real nodes. The map is a non-owning index: destroying unordered_map<int, Node*> frees its own entries, not the nodes. If dummy head and tail are Node members, stop at the tail and don't delete either sentinel; their lifetimes end automatically with the cache.\n\nLEETCODE-STYLE MERGE: A function that borrows and relinks input nodes must not delete the nodes it's returning. A local Node dummy expires automatically. Returning dummy.next is fine because it points to a real node, not to the local dummy. Never return &dummy.\n\nOWNERSHIP IN THE TYPE: In a singly linked list, std::unique_ptr<Node> can own the head and each successor so cleanup happens automatically. For a very long chain, use iterative teardown to avoid a deep chain of nested destructors.",
+      "tags": [
+        "pointers",
+        "cpp"
+      ],
+      "code": "// In a singly linked list class that owns its nodes via raw pointers.\n~LinkedList() {\n    while (head) {\n        Node* doomed = head;\n        head = head->next;\n        delete doomed;\n    }\n}",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/lru-cache/description/"
     }
