@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T19:33:49.687Z",
+  "generatedAt": "2026-12-31T20:59:41.455Z",
   "notes": [
     {
       "id": "DP037",
@@ -4969,6 +4969,19 @@
       "code": "int n = positions.size();\nvector<int> keys(n);\nfor (int i = 0; i < n; ++i) keys[i] = i;\nsort(keys.begin(), keys.end(), [&](int i, int j) {\n    return positions[i] < positions[j];\n});\n\nfor (int curr : keys) {\n    // positions[curr], healths[curr], and directions[curr] belong together.\n}",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/robot-collisions/description/"
+    },
+    {
+      "id": "car-fleet-keep-arrival-time",
+      "title": "Car Fleet: remember the fleet’s time, not its members",
+      "takeaway": "Scan from nearest to farthest from the target. Compare each car’s solo arrival time with the nearest fleet’s arrival time. If it is earlier or equal, it joins and the fleet’s time stays unchanged. Only a strictly later time starts a new fleet.",
+      "details": "Speed alone cannot tell you whether a rear car catches up before the target. Use (target - position) / speed without integer truncation. The rear car cannot pass the nearest fleet, so if it would reach the target no later on its own, it catches that fleet by the target. At equal times it joins exactly at the finish. With solo times 7, 3, 5, 9 from front to back, both 3 and 5 merge into the 7-second fleet. The 9-second car starts a second fleet. Comparing 5 with 3 instead of 7 would count a false new fleet. Keep one time and a count after sorting; no stack is needed.",
+      "tags": [
+        "greedy",
+        "state-design"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/car-fleet/"
     }
   ]
 }
