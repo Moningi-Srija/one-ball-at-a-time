@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T21:23:25.419Z",
+  "generatedAt": "2026-12-31T21:40:45.370Z",
   "notes": [
     {
       "id": "DP037",
@@ -4995,6 +4995,20 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://leetcode.com/problems/push-dominoes/description/"
+    },
+    {
+      "id": "linked-list-sentinel-boundaries",
+      "title": "Dummy nodes make linked-list boundaries behave like the middle",
+      "takeaway": "Use dummy nodes when the first, last, or empty case would otherwise need different pointer updates. A dummy is a permanent neighbor, not a data node.",
+      "details": "LRU CACHE: Put a dummy head and dummy tail around the real nodes. Empty means head.next == &tail and tail.prev == &head. Every real node has two neighbors, so the same two assignments detach the first, last, or only real node. The least recent entry is tail.prev when nonempty. Never evict a sentinel or put it in the map.\n\nDELETE FROM A SINGLY LINKED LIST: Put a dummy before the original head so even the first real node has a predecessor. Deleting it is the same prev->next = curr->next update as deleting a middle node. Return dummy.next, which might be the new head or null.\n\nMERGE TWO SORTED LISTS: Start an append pointer at a dummy output head. Attach each chosen node with tail->next, then advance tail. The first append follows the same rule as later ones, and dummy.next gives the result. The dummy does not belong in the returned list.",
+      "tags": [
+        "pointers",
+        "state-design",
+        "cpp"
+      ],
+      "code": "// Doubly linked list with dummy head and tail. x must be a real node.\nvoid detach(Node* x) {\n    x->prev->next = x->next;\n    x->next->prev = x->prev;\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/lru-cache/description/"
     }
   ]
 }
