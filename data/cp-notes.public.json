@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T22:33:33.821Z",
+  "generatedAt": "2026-12-31T22:42:22.425Z",
   "notes": [
     {
       "id": "DP037",
@@ -5037,6 +5037,19 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://leetcode.com/problems/valid-triangle-number/description/"
+    },
+    {
+      "id": "boats-heaviest-lightest-exchange",
+      "title": "Rescue boats: check the lightest partner, prove it by swapping",
+      "takeaway": "With at most two people per boat, try the heaviest remaining person with the lightest. If they don't fit, the heaviest must go alone. If they fit, an exchange argument proves the pair is safe.",
+      "details": "Let H be the heaviest remaining person and L the lightest. When they fit, take an optimal arrangement. If it pairs H with X and L with Y, swap to (H, L) and (X, Y). The second pair fits because Y ≤ H and X + H already fit. If only one was paired, leave their former partner alone; if both were alone, join them. This never increases the boat count. The same exchange works with any fitting partner for H; choosing L makes it possible to decide with one comparison. Sort, then consume H every iteration and L only when paired. For [1, 2, 3, 4] and limit 5, pair 1 with 4, then 2 with 3. For [2, 2, 3, 4] and limit 5, 4 must go alone. The sweep is O(n); sorting makes the total O(n log n).",
+      "tags": [
+        "greedy",
+        "two-pointers"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/boats-to-save-people/description/"
     }
   ]
 }
