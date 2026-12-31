@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T22:42:22.425Z",
+  "generatedAt": "2026-12-31T23:12:53.713Z",
   "notes": [
     {
       "id": "DP037",
@@ -5050,6 +5050,20 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://leetcode.com/problems/boats-to-save-people/description/"
+    },
+    {
+      "id": "sorted-range-one-comparison",
+      "title": "One comparison can rule out or count a whole sorted range",
+      "takeaway": "With the other inputs fixed, ask how moving left or right in sorted order affects the condition. If it only gets easier in one direction, one success certifies that whole side; one failure rules out the opposite side.",
+      "details": "BOATS (LC881): Fix the heaviest remaining person H and test H + w ≤ limit. A middle-weight partner who fits certifies every lighter partner; a failure rules out every heavier partner. For H = 5 and limit = 8, testing w = 3 confirms that 3 and all lighter weights fit. Testing w = 4 rules out 4 and all heavier weights. If even the lightest fails, H must ride alone.\n\nTRIANGLES (LC611): Fix the largest side and the right pointer. Increasing the left-side value only helps the strict test nums[left] + nums[right] > nums[k]. In [2, 2, 3, 4], fixing 4 and the right-side 3 makes 2 + 3 > 4. Both occurrences of 2 work, so add right - left in one operation, then move right. These are distinct index pairs even though the two 2s are equal.\n\nCHECK: Sorting alone is not enough. Identify what stays fixed, which direction makes the condition easier, and whether equality counts. Boats accepts equality; a triangle does not.",
+      "tags": [
+        "two-pointers",
+        "counting",
+        "complexity"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": null
     }
   ]
 }
