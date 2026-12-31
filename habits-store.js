@@ -9,13 +9,15 @@ class HabitsError extends Error {
   }
 }
 const FIELDS = 'logged_on::text AS date, habit_id AS "habitId", completed, revision';
+// Keep the database allowlist aligned with the built-in habit definitions, not request data.
+const HABIT_IDS_SQL = Logic.HABITS.map(({ id }) => `'${id.replace(/'/g, "''")}'`).join(', ');
 const mapMark = row => row ? { date: row.date, habitId: row.habitId, completed: row.completed, revision: Number(row.revision) } : null;
 const conflict = mark => new HabitsError(409, 'habit_conflict', 'This check-in changed on another device. The latest version is shown; tap again if you still want to change it.', { mark });
 
 async function initHabitsSchema(client) {
   await client.query(`CREATE TABLE IF NOT EXISTS habit_checkins (
     logged_on DATE NOT NULL CHECK (logged_on >= DATE '2000-01-01'),
-    habit_id TEXT NOT NULL CHECK (habit_id IN ('protein', 'bath', 'walk', 'laptop', 'cp_sitting')),
+    habit_id TEXT NOT NULL CHECK (habit_id IN (${HABIT_IDS_SQL})),
     completed BOOLEAN NOT NULL,
     revision BIGINT NOT NULL DEFAULT 0 CHECK (revision BETWEEN 0 AND 9007199254740990),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
@@ -24,7 +26,7 @@ async function initHabitsSchema(client) {
   // Expand the existing constraint without changing any saved check-ins.
   await client.query(`ALTER TABLE habit_checkins DROP CONSTRAINT IF EXISTS habit_checkins_habit_id_check;
     ALTER TABLE habit_checkins ADD CONSTRAINT habit_checkins_habit_id_check
-      CHECK (habit_id IN ('protein', 'bath', 'walk', 'laptop', 'cp_sitting'))`);
+      CHECK (habit_id IN (${HABIT_IDS_SQL}))`);
 }
 
 function createHabitsStore(pool) {

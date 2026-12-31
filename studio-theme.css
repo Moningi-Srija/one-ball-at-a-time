@@ -271,12 +271,12 @@ body { background: linear-gradient(145deg, #fff4fa, #f8f1fc 65%, #fff4f8); backg
 .habits-navigation .btn { min-height: 34px; }
 .habits-status { font-size: 12px; color: var(--text-dim); margin-bottom: 10px; }
 .habits-status.is-error { color: var(--danger); }
-.habits-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.habits-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .habit-card { --habit-fill: var(--studio-rose); appearance: none; text-align: left; position: relative; min-height: 116px; padding: 14px; background: var(--habit-fill); border: 1px solid transparent; border-radius: 15px; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 9px; color: var(--text); cursor: pointer; font-family: var(--sans); transition: transform .16s, border-color .16s, box-shadow .16s; }
 .habit-peach { --habit-fill: var(--studio-peach); }
 .habit-lilac { --habit-fill: var(--studio-lilac); }
 .habit-mint { --habit-fill: var(--studio-mint); }
-.habit-cp { grid-column: 1 / -1; min-height: 76px; grid-template-columns: 30px 1fr 26px; align-items: center; }
+.habit-cp { grid-column: 1 / -1; min-height: 88px; grid-template-columns: 30px 1fr 26px; align-items: center; border-color: #e3cdee; background: linear-gradient(110deg, var(--studio-lilac), #fcf7ff); }
 .habit-cp .habit-copy { grid-column: 2; grid-row: 1; }
 .habit-cp .habit-check { grid-column: 3; }
 .habits-rewards { margin: 12px 0 0; font: 500 12px/1.6 var(--sans); color: var(--accent); }
@@ -285,6 +285,7 @@ body { background: linear-gradient(145deg, #fff4fa, #f8f1fc 65%, #fff4f8); backg
 .habit-copy strong { font-size: 13px; font-weight: 600; line-height: 1.3; }
 .habit-copy > span { font-size: 11px; line-height: 1.4; color: var(--text-dim); }
 .habit-copy > .habit-points { color: var(--accent); font-weight: 600; }
+.habit-copy > .habit-priority { color: var(--accent); font-size: 9px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .habit-check { grid-column: 2; grid-row: 1; display: grid; place-items: center; width: 26px; height: 26px; background: #ffffffbd; border: 1px solid #70537125; border-radius: 50%; font-size: 18px; }
 .habit-card:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--studio-shadow); }
 .habit-card.is-done { border-color: #96638d; }

@@ -9,6 +9,7 @@
     Object.freeze({ id: 'walk', title: 'Go for a walk', detail: 'Move a little. Step outside.', icon: '↗', color: 'mint', points: 1 }),
     Object.freeze({ id: 'laptop', title: 'Sit down at my laptop', detail: 'Showing up counts.', icon: '⌨', color: 'rose', points: 0.25 }),
     Object.freeze({ id: 'cp_sitting', title: 'CP sitting · 2 hours minimum', detail: '2+ hours of CP today. Breaks welcome.', icon: '⌘', color: 'lilac', points: 1 }),
+    Object.freeze({ id: 'substack_post', title: 'Substack post', detail: 'Publish a post today.', icon: '✎', color: 'peach', points: 0.25 }),
   ]);
   const MAX_DAILY_POINTS = HABITS.reduce((sum, habit) => sum + habit.points, 0);
   const IDS = new Set(HABITS.map(habit => habit.id));

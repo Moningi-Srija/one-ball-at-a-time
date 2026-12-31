@@ -78,7 +78,7 @@
     heading.append(el('p', 'habits-eyebrow', 'DAILY HABITS · THE LITTLE THINGS'));
     const title = el('h2', '', 'A little care. A little momentum.');
     title.id = 'habitsTitle';
-    heading.append(title, el('p', 'habits-subtitle', 'Every habit counts on its own. Walk +1 · CP +1 · Protein, bath & laptop +0.25 each.'));
+    heading.append(title, el('p', 'habits-subtitle', 'CP comes first. Every check-in earns the points shown on its card.'));
     const navigation = el('div', 'habits-navigation');
     const todayButton = button('btn ghost small', 'Today', () => selectDay(today()));
     const inputLabel = el('label', 'habits-date-label', 'Check-in date');
@@ -93,15 +93,20 @@
     const status = el('p', 'habits-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
     const retry = button('btn ghost small', 'Retry loading habits', () => load());
     const cards = el('div', 'habits-cards');
-    const cardNodes = Logic.HABITS.map(habit => {
+    const isMainHabit = habit => habit.id === 'cp_sitting';
+    const habitsInDisplayOrder = [...Logic.HABITS].sort((a, b) => Number(isMainHabit(b)) - Number(isMainHabit(a)));
+    const cardNodes = habitsInDisplayOrder.map(habit => {
       const node = button(`habit-card habit-${habit.color}`, undefined, () => toggle(habit.id));
       const icon = el('span', 'habit-icon', habit.icon); icon.setAttribute('aria-hidden', 'true');
       const copy = el('span', 'habit-copy');
+      if (isMainHabit(habit)) {
+        node.classList.add('habit-cp');
+        copy.append(el('span', 'habit-priority', 'Main focus'));
+      }
       copy.append(el('strong', '', habit.title), el('span', '', habit.detail));
       copy.append(el('span', 'habit-points', `+${habit.points} ${habit.points === 1 ? 'point' : 'points'}`));
       const tick = el('span', 'habit-check'); tick.setAttribute('aria-hidden', 'true');
       node.setAttribute('aria-label', habit.title);
-      if (habit.id === 'cp_sitting') node.classList.add('habit-cp');
       node.append(icon, copy, tick); cards.append(node);
       return { habit, node, tick };
     });

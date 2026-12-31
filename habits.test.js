@@ -17,8 +17,8 @@ const memory = () => {
   return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
 };
 
-test('four original habits and a separate two-hour CP habit', () => {
-  assert.deepEqual(Logic.HABITS.map(h => h.id), ['protein', 'bath', 'walk', 'laptop', 'cp_sitting']);
+test('existing habit IDs are preserved and Substack has its own check-in', () => {
+  assert.deepEqual(Logic.HABITS.map(h => h.id), ['protein', 'bath', 'walk', 'laptop', 'cp_sitting', 'substack_post']);
   assert.equal(Logic.HABITS[3].detail, 'Showing up counts.');
   assert.equal(Logic.countForDay([mark(), mark({ habitId: 'walk' }), mark({ habitId: 'bath', completed: false }), mark({ date: '2020-01-07' })], DATE), 2);
 });
@@ -93,7 +93,9 @@ test('schema is additive and uniquely keys each habit/day with bounded stable ID
   assert.match(schema, /PRIMARY KEY \(logged_on, habit_id\)/);
   assert.match(schema, /'protein', 'bath', 'walk', 'laptop'/);
   assert.match(schema, /DROP CONSTRAINT IF EXISTS habit_checkins_habit_id_check/);
-  assert.match(schema, /'cp_sitting'/);
+  const checks = [...schema.matchAll(/habit_id IN \(([^)]+)\)/g)];
+  assert.equal(checks.length, 2);
+  for (const [, ids] of checks) assert.deepEqual(ids.split(', ').map(id => id.slice(1, -1)), Logic.HABITS.map(habit => habit.id));
   assert.doesNotMatch(schema, /\b(DROP TABLE|DELETE|TRUNCATE|UPDATE)\b/);
 });
 
@@ -250,7 +252,7 @@ test('logout ignores late reads and writes; session expiry clears check-ins', as
 
 test('failed reads show unknown history, not fake zeros; conflicts show the latest mark without resubmitting', async () => {
   const broken = setup({ request: async () => { throw new Error('offline'); } }); await broken.ui.open();
-  assert.equal(broken.habit('walk').disabled, true); assert.equal(broken.node('habits-summary').children[0].textContent, '— / 5');
+  assert.equal(broken.habit('walk').disabled, true); assert.equal(broken.node('habits-summary').children[0].textContent, '— / 6');
   const view = setup({ request: async (_, options) => {
     if (!options) return { marks: [mark()], rewards: [] };
     throw Object.assign(new Error('Changed elsewhere'), { status: 409, payload: { mark: mark({ revision: 2 }) } });
@@ -295,9 +297,9 @@ test('app integration loads dependencies, wires lifecycle and serves only browse
 });
 
 test('walk and CP independently earn 1; each other habit earns 0.25 across all combinations', () => {
-  const weights = { protein: 0.25, bath: 0.25, walk: 1, laptop: 0.25, cp_sitting: 1 };
-  assert.equal(Logic.MAX_DAILY_POINTS, 2.75);
-  for (let bits = 0; bits < 32; bits++) {
+  const weights = { protein: 0.25, bath: 0.25, walk: 1, laptop: 0.25, cp_sitting: 1, substack_post: 0.25 };
+  assert.equal(Logic.MAX_DAILY_POINTS, 3);
+  for (let bits = 0; bits < 2 ** Object.keys(weights).length; bits++) {
     const marks = Object.keys(weights).map((habitId, i) => mark({ habitId, completed: !!(bits & (1 << i)) }));
     const expected = marks.reduce((sum, entry) => sum + (entry.completed ? weights[entry.habitId] : 0), 0);
     const reward = Logic.rewardForDay(marks, DATE);
@@ -322,24 +324,30 @@ test('reward validation rejects ambiguous legacy, duplicate or unknown habit lis
 test('UI awards only confirmed bonuses, preserves backdated rewards and does not double-award', async () => {
   const view = setup({ demo: true }); await view.ui.open();
   const earned = date => Logic.rewardPoints(view.rewardUpdates.at(-1)?.find(reward => reward.date === date));
+  assert.equal(view.node('habits-cards').children[0], view.habit('cp_sitting'));
+  assert.equal(view.node('habit-priority').textContent, 'Main focus');
+  assert.equal(view.habit('substack_post').className.includes('habit-cp'), false);
   await view.habit('walk').click(); assert.equal(earned(DATE), 1);
   await view.habit('cp_sitting').click(); assert.equal(earned(DATE), 2);
   for (const id of ['protein', 'bath', 'laptop']) await view.habit(id).click();
-  assert.equal(earned(DATE), 2.75); assert.match(view.node('habits-rewards').textContent, /2.75 \/ 2.75/);
+  assert.equal(earned(DATE), 2.75); assert.match(view.node('habits-rewards').textContent, /2\.75 \/ 3/);
   await view.habit('bath').click(); assert.equal(earned(DATE), 2.5);
   await view.habit('bath').click(); assert.equal(earned(DATE), 2.75);
   await view.habit('walk').click(); assert.equal(earned(DATE), 1.75);
   await view.habit('walk').click(); assert.equal(earned(DATE), 2.75);
+  await view.habit('substack_post').click(); assert.equal(earned(DATE), 3);
+  await view.habit('substack_post').click(); assert.equal(earned(DATE), 2.75);
+  await view.habit('substack_post').click(); assert.equal(earned(DATE), 3);
   for (const habit of Logic.HABITS) assert.ok(view.habit(habit.id).all().some(node => node.className === 'habit-points' && node.textContent.startsWith(`+${habit.points} `)));
   await view.ui.showDay('2020-01-07');
   await view.habit('protein').click(); assert.equal(earned('2020-01-07'), 0.25);
   await view.habit('bath').click(); assert.equal(earned('2020-01-07'), 0.5);
   await view.habit('laptop').click(); assert.equal(earned('2020-01-07'), 0.75);
-  assert.equal(earned(DATE), 2.75);
+  assert.equal(earned(DATE), 3);
   const reloaded = setup({ demo: true, storage: view.storage }); await reloaded.ui.open();
   assert.deepEqual(reloaded.rewardUpdates.at(-1).sort((a, b) => a.date.localeCompare(b.date)), view.rewardUpdates.at(-1).sort((a, b) => a.date.localeCompare(b.date)));
   await view.ui.showDay('2019-12-20');
-  assert.equal(earned(DATE), 2.75, 'viewing a different week must not discard other bonus dates');
+  assert.equal(earned(DATE), 3, 'viewing a different week must not discard other bonus dates');
   view.ui.close(); assert.deepEqual(view.rewardUpdates.at(-1), []);
 });
 
@@ -371,21 +379,24 @@ test('habit bonuses reach totals, date charts and category breakdowns without ch
   for (const name of ['pointEntries', 'habitPointsOn', 'startOfDay', 'addDays', 'localDateKey', 'mondayOf', 'getRange', 'pointsInRange',
     'categoryPointsInRange', 'analyticsLogEntries', 'categoryAnalyticsData', 'categoryPointsAllTime', 'pointsByDOW', 'trendSeries',
     'analyticsDailyTrendSeries', 'allTimeCategoryDailySeries', 'computeStreaks', 'dailyAccountabilityData']) vm.runInContext(source(name), context);
-  assert.equal(context.pointsInRange('day'), 6.75);
-  assert.equal(context.pointsInRange('week'), 7.75);
-  assert.equal(context.habitPointsOn(DATE), 2.75);
+  assert.equal(context.pointsInRange('day'), 7);
+  assert.equal(context.pointsInRange('week'), 8);
+  assert.equal(context.habitPointsOn(DATE), 3);
   assert.equal(context.categoryAnalyticsData().taskCounts.empire_building, 0);
   assert.equal(context.categoryAnalyticsData().taskCounts.glow_up, 1);
-  assert.equal(context.categoryPointsAllTime().habit_rewards, 1.75);
+  assert.equal(context.categoryPointsAllTime().habit_rewards, 2);
   assert.equal(context.categoryPointsAllTime().empire_building, 2);
-  assert.deepEqual(Array.from(context.analyticsDailyTrendSeries().data), [1, 6.75]);
-  assert.deepEqual(Array.from(context.allTimeCategoryDailySeries('habit_rewards').data), [0, 1.75]);
+  assert.deepEqual(Array.from(context.analyticsDailyTrendSeries().data), [1, 7]);
+  assert.deepEqual(Array.from(context.allTimeCategoryDailySeries('habit_rewards').data), [0, 2]);
   assert.equal(context.dailyAccountabilityData().days.at(-1).taskCount, 1);
   assert.equal(context.dailyAccountabilityData().days[0].taskCount, 0);
   assert.equal(context.computeStreaks().current, 2);
-  assert.equal(context.pointsByDOW().reduce((a, b) => a + b, 0), 7.75);
+  assert.equal(context.pointsByDOW().reduce((a, b) => a + b, 0), 8);
   assert.equal(tasks.length, 1); assert.equal(tasks[0].source, undefined);
-  assert.equal(context.pointEntries().filter(entry => entry.source === 'habit').length, 6);
+  assert.equal(context.pointEntries().filter(entry => entry.source === 'habit').length, 7);
+  const substack = context.pointEntries().find(entry => entry.id === `habit-bonus:${DATE}:substack_post`);
+  assert.equal(substack.points, 0.25);
+  assert.equal(substack.category, 'habit_rewards');
   const ids = context.pointEntries().map(entry => entry.id);
   assert.deepEqual(context.pointEntries().map(entry => entry.id), ids, 'stable bonus IDs on rerenders');
 });

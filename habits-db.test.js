@@ -15,15 +15,16 @@ test('PostgreSQL: habits persist across clients, preserve undo and serialize con
   let created = false;
   try {
     await admin.query(`CREATE SCHEMA ${schema}`); created = true;
-    // Simulate the deployed four-habit schema and preserve an existing entry.
+    // Simulate the previous schema and preserve existing entries, including CP.
     await pool.query(`CREATE TABLE habit_checkins (
-      logged_on date NOT NULL, habit_id text NOT NULL CHECK (habit_id IN ('protein', 'bath', 'walk', 'laptop')),
+      logged_on date NOT NULL, habit_id text NOT NULL CHECK (habit_id IN ('protein', 'bath', 'walk', 'laptop', 'cp_sitting')),
       completed boolean NOT NULL, revision bigint NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
       PRIMARY KEY (logged_on, habit_id));
-      INSERT INTO habit_checkins (logged_on, habit_id, completed) VALUES ('2020-01-01', 'walk', true)`);
+      INSERT INTO habit_checkins (logged_on, habit_id, completed) VALUES ('2020-01-01', 'walk', true), ('2020-01-02', 'cp_sitting', true)`);
     await initHabitsSchema(pool); await initHabitsSchema(pool);
     const laptop = createHabitsStore(pool), phone = createHabitsStore(pool);
     assert.equal((await phone.listMarks('2020-01-01', '2020-01-01'))[0].completed, true);
+    assert.deepEqual((await phone.listRewards()).find(day => day.date === '2020-01-02'), { date: '2020-01-02', completedHabits: ['cp_sitting'] });
     const date = '2020-01-08';
     const input = { completed: true, revision: null, timeZone: 'UTC' };
     const duplicates = await Promise.all([laptop.saveMark(date, 'laptop', input), phone.saveMark(date, 'laptop', input)]);
@@ -76,6 +77,15 @@ test('PostgreSQL: habits persist across clients, preserve undo and serialize con
     await phone.saveMark(date, 'walk', { ...input, revision: 1 });
     await phone.saveMark(date, 'walk', { ...input, revision: 1 });
     assert.equal(Logic.rewardPoints(await dayReward()), 2.75, 'retick and duplicate retry do not double-award');
+    const substack = await laptop.saveMark(date, 'substack_post', input);
+    assert.equal(substack.revision, 0);
+    assert.deepEqual(await phone.saveMark(date, 'substack_post', input), substack);
+    assert.equal(Logic.rewardPoints(await dayReward()), 3);
+    await phone.saveMark(date, 'substack_post', { ...input, completed: false, revision: substack.revision });
+    assert.equal(Logic.rewardPoints(await dayReward()), 2.75, 'undoing Substack removes only its quarter point');
+    await laptop.saveMark(date, 'substack_post', { ...input, revision: 1 });
+    await initHabitsSchema(pool);
+    assert.equal(Logic.rewardPoints(await dayReward()), 3, 'Substack survives another startup');
     for (const [i, habitId] of ['protein', 'bath', 'laptop', 'walk', 'cp_sitting'].entries()) {
       const singleDay = `2019-12-0${i + 1}`;
       await laptop.saveMark(singleDay, habitId, input);
