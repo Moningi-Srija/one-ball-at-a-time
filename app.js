@@ -6146,7 +6146,7 @@ const INR_FORMATTER = new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 2,
 });
 
-const expenseView = { period: 'day', offset: 0, category: 'all' };
+const expenseView = { period: 'day', offset: 0, category: 'all', weeklyCategory: 'all' };
 let expenseTrendChart = null;
 let expenseCategoryChart = null;
 let editingExpenseId = null;
@@ -6246,6 +6246,119 @@ function expenseCategoryTotals(entries) {
     if (Object.hasOwn(totals, expense.category)) totals[expense.category] += expensePaise(expense);
   });
   return totals;
+}
+
+const EXPENSE_WEEKS_PER_CHART = 8;
+
+function expenseWeeklySpending(records, selectedOffset, category = 'all', now = new Date()) {
+  const monday = mondayOf(now);
+  const tomorrow = addDays(startOfDay(now), 1);
+  // Keep the same eight bars when a different week in this window is selected.
+  const newest = -Math.floor(-selectedOffset / EXPENSE_WEEKS_PER_CHART) * EXPENSE_WEEKS_PER_CHART;
+  const range = (offset, length = 7) => {
+    const start = addDays(monday, offset * 7);
+    return { start, end: addDays(start, length) };
+  };
+  const weeks = Array.from({ length: EXPENSE_WEEKS_PER_CHART }, (_, index) => {
+    const offset = newest - index;
+    const { start, end } = range(offset);
+    return { offset, start, end, from: localDateKey(start), until: localDateKey(offset === 0 ? tomorrow : end), paise: 0, byCategory: {} };
+  });
+  // Compare Monday through today with the same weekdays last week. Past weeks
+  // are compared in full, including when the prior week is just off the chart.
+  const previous = range(selectedOffset - 1, selectedOffset === 0 ? calendarDayCount(monday, tomorrow) : 7);
+  const previousFrom = localDateKey(previous.start), previousUntil = localDateKey(previous.end);
+  let previousPaise = 0;
+  for (const record of records) {
+    const week = weeks.find(item => record.date >= item.from && record.date < item.until);
+    const inPreviousWeek = record.date >= previousFrom && record.date < previousUntil;
+    if (!week && !inPreviousWeek) continue;
+    const categoryId = expenseCategoryById(record.category).id;
+    if (category !== 'all' && categoryId !== category) continue;
+    const paise = expensePaise(record);
+    if (week) {
+      week.paise += paise;
+      week.byCategory[categoryId] = (week.byCategory[categoryId] || 0) + paise;
+    }
+    if (inPreviousWeek) previousPaise += paise;
+  }
+  const selected = weeks.find(week => week.offset === selectedOffset);
+  return { weeks, selectedPaise: selected.paise, previousPaise };
+}
+
+function renderExpenseWeeklySpending() {
+  const card = document.getElementById('expenseWeeklySpending');
+  const bars = document.getElementById('expenseWeeklyBars');
+  const comparison = document.getElementById('expenseWeeklyComparison');
+  const legend = document.getElementById('expenseWeeklyLegend');
+  card.hidden = expenseView.period !== 'week' || expenseView.offset > 0 || Boolean(expenseLoadError);
+  if (card.hidden) { bars.replaceChildren(); legend.replaceChildren(); comparison.textContent = ''; return; }
+
+  const categoryId = expenseView.weeklyCategory;
+  const { weeks, selectedPaise, previousPaise } = expenseWeeklySpending(expenses, expenseView.offset, categoryId);
+  const categories = categoryId === 'all'
+    ? EXPENSE_CATEGORIES.filter(category => weeks.some(week => week.byCategory[category.id] > 0))
+    : [expenseCategoryById(categoryId)];
+  legend.replaceChildren(...categories.map(category => {
+    const item = document.createElement('li');
+    const swatch = document.createElement('span');
+    swatch.style.backgroundColor = category.color;
+    swatch.setAttribute('aria-hidden', 'true');
+    item.append(swatch, category.label);
+    return item;
+  }));
+  const delta = selectedPaise - previousPaise;
+  const baseline = expenseView.offset === 0 ? 'the same days last week' : 'the previous week';
+  const subject = expenseView.offset === 0 ? 'This week so far' : 'Selected week';
+  const change = delta === 0 ? `same as ${baseline}` : `${formatExpenseMoney(Math.abs(delta))} ${delta > 0 ? 'more' : 'less'} than ${baseline}`;
+  const categoryLabel = categoryId === 'all' ? '' : ` · ${categories[0].label}`;
+  const caption = `${subject}${categoryLabel}: ${formatExpenseMoney(selectedPaise)} logged · ${change}.`;
+  if (comparison.textContent !== caption) comparison.textContent = caption;
+
+  const max = Math.max(1, ...weeks.map(week => week.paise));
+  const focusedOffset = bars.contains(document.activeElement) ? document.activeElement.dataset.expenseWeekOffset : undefined;
+  let restoreFocus;
+  const rows = weeks.map(week => {
+    const formatDate = { month: 'short', day: 'numeric' };
+    const dates = `${week.start.toLocaleDateString(undefined, formatDate)} – ${addDays(week.end, -1).toLocaleDateString(undefined, formatDate)}`;
+    const label = document.createElement('span');
+    label.className = 'expense-week-label';
+    label.textContent = week.offset === 0 ? 'This week so far' : dates;
+    const amount = document.createElement('strong');
+    amount.textContent = formatExpenseMoney(week.paise);
+    const track = document.createElement('span');
+    track.className = 'expense-week-track';
+    track.setAttribute('aria-hidden', 'true');
+    const amounts = [];
+    for (const category of categories) {
+      const paise = week.byCategory[category.id];
+      if (!paise) continue;
+      const segment = document.createElement('span');
+      segment.dataset.category = category.id;
+      segment.style.width = `${100 * paise / max}%`;
+      segment.style.backgroundColor = category.color;
+      segment.title = `${category.label}: ${formatExpenseMoney(paise)}`;
+      track.append(segment);
+      amounts.push(segment.title);
+    }
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'expense-week-bar';
+    button.dataset.expenseWeekOffset = String(week.offset);
+    button.setAttribute('aria-label', `${week.offset === 0 ? 'This week so far, ' : ''}${dates}${categoryLabel}: ${amount.textContent} logged${categoryId === 'all' && amounts.length ? `. ${amounts.join(', ')}` : ''}`);
+    button.setAttribute('aria-pressed', String(week.offset === expenseView.offset));
+    button.append(label, track, amount);
+    button.addEventListener('click', () => {
+      if (expenseView.offset === week.offset) return;
+      expenseView.offset = week.offset;
+      renderExpenses();
+    });
+    if (button.dataset.expenseWeekOffset === focusedOffset) restoreFocus = button;
+    return button;
+  });
+  bars.replaceChildren(...rows);
+  restoreFocus?.focus({ preventScroll: true });
 }
 
 function renderExpenseSummary(entries) {
@@ -6550,6 +6663,7 @@ function renderExpenses() {
   document.getElementById('expenseJumpDate').value = allTime ? '' : localDateKey(start);
   const entries = expenseEntriesInPeriod();
   renderExpenseSummary(entries);
+  renderExpenseWeeklySpending();
   renderExpenseCharts(entries);
   renderExpenseLedger(entries);
 }
@@ -6810,6 +6924,17 @@ document.getElementById('expenseJumpDate').addEventListener('change', event => {
   if (!picked || expenseView.period === 'all') return;
   expenseView.offset = offsetFromDate(expenseView.period, picked);
   renderExpenses();
+});
+const expenseWeeklyCategory = document.getElementById('expenseWeeklyCategory');
+for (const category of EXPENSE_CATEGORIES) {
+  const option = document.createElement('option');
+  option.value = category.id;
+  option.textContent = `${category.icon} ${category.label}`;
+  expenseWeeklyCategory.append(option);
+}
+expenseWeeklyCategory.addEventListener('change', event => {
+  expenseView.weeklyCategory = event.target.value;
+  renderExpenseWeeklySpending();
 });
 document.getElementById('expenseCategoryFilter').addEventListener('change', event => {
   expenseView.category = event.target.value;

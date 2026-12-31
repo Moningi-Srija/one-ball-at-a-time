@@ -761,6 +761,25 @@
 
     <div class="expense-summary-grid" id="expenseSummary" aria-live="polite"></div>
 
+    <section class="expense-paper-card expense-week-card" id="expenseWeeklySpending" aria-labelledby="expenseWeeklyTitle" hidden>
+      <div class="expense-card-head expense-week-head">
+        <div>
+          <p class="expense-card-number">Week over week</p>
+          <h3 id="expenseWeeklyTitle">Weekly spending</h3>
+          <p class="expense-intro">Monday–Sunday · Select a bar for that week’s breakdown below.</p>
+        </div>
+        <label class="expense-filter-label" for="expenseWeeklyCategory">
+          <span>Chart category</span>
+          <select id="expenseWeeklyCategory" class="log-filter">
+            <option value="all">All categories</option>
+          </select>
+        </label>
+      </div>
+      <p class="expense-week-comparison" id="expenseWeeklyComparison" role="status"></p>
+      <ul class="expense-week-legend" id="expenseWeeklyLegend" aria-label="Colors by category"></ul>
+      <div class="expense-week-bars" id="expenseWeeklyBars" aria-label="Weekly spending totals" role="group"></div>
+    </section>
+
     <div class="expense-analysis-grid">
       <section class="expense-paper-card expense-trend-card" aria-labelledby="expenseTrendTitle">
         <div class="expense-card-head">
