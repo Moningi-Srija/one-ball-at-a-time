@@ -766,7 +766,7 @@
         <div>
           <p class="expense-card-number">Week over week</p>
           <h3 id="expenseWeeklyTitle">Weekly spending</h3>
-          <p class="expense-intro">Monday–Sunday · Select a bar for that week’s breakdown below.</p>
+          <p class="expense-intro">Compare the weekly total and see what went into it. Select a week for its breakdown below.</p>
         </div>
         <label class="expense-filter-label" for="expenseWeeklyCategory">
           <span>Chart category</span>
@@ -777,7 +777,12 @@
       </div>
       <p class="expense-week-comparison" id="expenseWeeklyComparison" role="status"></p>
       <ul class="expense-week-legend" id="expenseWeeklyLegend" aria-label="Colors by category"></ul>
-      <div class="expense-week-bars" id="expenseWeeklyBars" aria-label="Weekly spending totals" role="group"></div>
+      <div class="expense-week-chart">
+        <div class="expense-week-axis" id="expenseWeeklyAxis" aria-hidden="true"></div>
+        <div class="expense-week-scroll" id="expenseWeeklyScroll">
+          <div class="expense-week-bars" id="expenseWeeklyBars" aria-label="Weekly spending totals and categories" role="group"></div>
+        </div>
+      </div>
     </section>
 
     <div class="expense-analysis-grid">

@@ -16,7 +16,7 @@ function setup(now = '2027-01-01T12:00:00') {
   const nodes = new Map();
   const document = {
     createElement() {
-      return { children: [], dataset: {}, style: {}, attrs: {},
+      return { children: [], dataset: {}, style: { setProperty(key, value) { this[key] = value; } }, attrs: {},
         replaceChildren(...children) { this.children = children; }, append(...children) { this.children.push(...children); },
         setAttribute(key, value) { this.attrs[key] = value; }, contains(child) { return this.children.includes(child); },
         addEventListener(event, callback) { this[event] = callback; }, focus() { document.activeElement = this; } };
@@ -29,9 +29,10 @@ function setup(now = '2027-01-01T12:00:00') {
     renderExpenses: () => context.renderExpenseWeeklySpending(),
   });
   const categories = app.slice(app.indexOf('const EXPENSE_CATEGORIES ='), app.indexOf('const FOCUS_LEVELS ='));
-  vm.runInContext([categories, app.match(/^const EXPENSE_WEEKS_PER_CHART = \d+;/m)[0], ...[
+  const chartConstants = app.slice(app.indexOf('const EXPENSE_WEEKS_PER_CHART ='), app.indexOf('function expenseWeeklySpending('));
+  vm.runInContext([categories, chartConstants, ...[
     'startOfDay', 'addDays', 'localDateKey', 'mondayOf', 'getRange', 'calendarDayCount', 'expensePaise',
-    'expenseWeeklySpending', 'renderExpenseWeeklySpending',
+    'expenseWeeklySpending', 'expenseWeekAxisStep', 'renderExpenseWeeklySpending',
   ].map(source)].join('\n'), context);
   return { context, document };
 }
@@ -67,7 +68,7 @@ test('older weeks match existing date navigation and compare against the week be
   assert.equal(result.previousPaise, 20000);
 });
 
-test('weekly stacks preserve category totals and single-category comparisons use the same weekdays', () => {
+test('weekly groups preserve category totals and single-category comparisons use the same weekdays', () => {
   const { context } = setup();
   const ledger = records(['2026-12-23', 10], ['2026-12-27', 100], ['2026-12-24', 30, 'transport'],
     ['2026-12-28', 20], ['2027-01-01', 30, 'transport'], ['2027-01-01', 50, 'home_rent'], ['2027-01-02', 100]);
@@ -82,7 +83,7 @@ test('weekly stacks preserve category totals and single-category comparisons use
   assert.equal(food.weeks[1].paise, 11000, 'the older bar still shows the full week');
 });
 
-test('weekly bar controls render totals, select the expense week, preserve focus and hide outside the Week view', () => {
+test('weekly group controls render chronologically, select the expense week and preserve focus', () => {
   const { context, document } = setup();
   context.expenses = records(['2027-01-01', 50], ['2026-12-24', 100]);
   context.renderExpenseWeeklySpending();
@@ -91,14 +92,15 @@ test('weekly bar controls render totals, select the expense week, preserve focus
   assert.equal(card.hidden, false);
   assert.equal(bars.children.length, 8);
   assert.match(comparison.textContent, /₹50\.00 less than the same days last week/);
-  const [current, previous, empty] = bars.children;
+  const [current, previous, empty] = [...bars.children].reverse();
   assert.equal(current.attrs['aria-pressed'], 'true');
-  assert.equal(current.children[1].children[0].style.width, '50%');
-  assert.equal(empty.children[1].children.length, 0);
+  assert.equal(bars.children.at(-1).dataset.expenseWeekOffset, '0');
+  assert.equal(current.children[0].children[0].style.height, '50%');
+  assert.equal(empty.children[0].children[0].style.height, '0%');
   previous.focus(); previous.click();
   assert.equal(context.expenseView.offset, -1);
-  assert.equal(document.activeElement, bars.children[1]);
-  assert.equal(bars.children[1].attrs['aria-pressed'], 'true');
+  assert.equal(document.activeElement, bars.children.at(-2));
+  assert.equal(bars.children.at(-2).attrs['aria-pressed'], 'true');
   assert.match(comparison.textContent, /₹100\.00 more than the previous week/);
   for (const state of [{ period: 'day', offset: 0 }, { period: 'week', offset: 1 }]) {
     Object.assign(context.expenseView, state); context.renderExpenseWeeklySpending();
@@ -109,22 +111,26 @@ test('weekly bar controls render totals, select the expense week, preserve focus
   assert.equal(card.hidden, true); assert.equal(comparison.textContent, '');
 });
 
-test('the chart filter changes stacks, scale, and comparison without filtering the expense log', () => {
+test('weekly totals and categories share a scale; filtering hides the duplicate total', () => {
   const { context, document } = setup();
-  context.expenses = records(['2027-01-01', 25], ['2027-01-01', 75, 'clothes'], ['2026-12-25', 50]);
+  context.expenses = records(['2027-01-01', 25], ['2027-01-01', 75, 'clothes'], ['2026-12-25', 40]);
   context.renderExpenseWeeklySpending();
   const bars = document.getElementById('expenseWeeklyBars'), legend = document.getElementById('expenseWeeklyLegend');
   const comparison = document.getElementById('expenseWeeklyComparison');
-  const segments = () => bars.children[0].children[1].children;
-  assert.deepEqual(plain(segments().map(segment => [segment.dataset.category, segment.style.width])), [['food', '25%'], ['clothes', '75%']]);
-  assert.match(bars.children[0].attrs['aria-label'], /Food: ₹25\.00, Clothes: ₹75\.00/);
-  assert.deepEqual(plain(legend.children.map(item => item.children[1])), ['Food', 'Clothes']);
+  const axis = document.getElementById('expenseWeeklyAxis');
+  const columns = (index = -1) => bars.children.at(index).children[0].children;
+  assert.deepEqual(plain(columns().map(column => [column.dataset.category, column.style.height])), [['total', '100%'], ['food', '25%'], ['clothes', '75%']]);
+  assert.deepEqual(plain(columns(-2).map(column => [column.dataset.category, column.style.height])), [['total', '40%'], ['food', '40%'], ['clothes', '0%']]);
+  assert.equal(columns()[0].title, 'Weekly total: ₹100.00');
+  assert.match(bars.children.at(-1).attrs['aria-label'], /Food: ₹25\.00, Clothes: ₹75\.00/);
+  assert.deepEqual(plain(legend.children.map(item => item.children[1])), ['Weekly total', 'Food', 'Clothes']);
+  assert.deepEqual(plain(axis.children.map(tick => tick.textContent)), ['₹100', '₹75', '₹50', '₹25', '₹0']);
   context.expenseView.weeklyCategory = 'food'; context.renderExpenseWeeklySpending();
-  assert.deepEqual(plain(segments().map(segment => [segment.dataset.category, segment.style.width])), [['food', '50%']]);
-  assert.match(comparison.textContent, /Food: ₹25\.00 logged · ₹25\.00 less than the same days last week/);
+  assert.deepEqual(plain(columns().map(column => [column.dataset.category, column.style.height])), [['food', '62.5%']]);
+  assert.match(comparison.textContent, /Food: ₹25\.00 logged · ₹15\.00 less than the same days last week/);
   assert.equal(context.expenseView.category, 'all');
   assert.equal(context.expenseView.offset, 0);
   context.expenseView.weeklyCategory = 'trips'; context.renderExpenseWeeklySpending();
-  assert.equal(segments().length, 0);
+  assert.equal(columns()[0].style.height, '0%');
   assert.match(comparison.textContent, /Trips: ₹0\.00 logged/);
 });

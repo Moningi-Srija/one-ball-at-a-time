@@ -6249,6 +6249,11 @@ function expenseCategoryTotals(entries) {
 }
 
 const EXPENSE_WEEKS_PER_CHART = 8;
+const EXPENSE_WEEK_AXIS_TICKS = 4;
+const EXPENSE_WEEK_TOTAL_SERIES = { id: 'total', label: 'Weekly total', color: '#453852' };
+const EXPENSE_AXIS_FORMATTER = new Intl.NumberFormat('en-IN', {
+  style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 2,
+});
 
 function expenseWeeklySpending(records, selectedOffset, category = 'all', now = new Date()) {
   const monday = mondayOf(now);
@@ -6286,39 +6291,57 @@ function expenseWeeklySpending(records, selectedOffset, category = 'all', now = 
   return { weeks, selectedPaise: selected.paise, previousPaise };
 }
 
+function expenseWeekAxisStep(weeks) {
+  // paise is the whole-week total in All categories, or the filtered total in single-category mode.
+  const largestBar = Math.max(0, ...weeks.map(week => week.paise));
+  if (!largestBar) return 2500; // Default to a ₹100 axis when every visible week is empty.
+  const step = Math.max(1, largestBar / EXPENSE_WEEK_AXIS_TICKS);
+  const magnitude = 10 ** Math.floor(Math.log10(step));
+  return Math.ceil(magnitude * [1, 2, 2.5, 4, 5, 10].find(multiple => multiple * magnitude >= step));
+}
+
 function renderExpenseWeeklySpending() {
   const card = document.getElementById('expenseWeeklySpending');
   const bars = document.getElementById('expenseWeeklyBars');
   const comparison = document.getElementById('expenseWeeklyComparison');
   const legend = document.getElementById('expenseWeeklyLegend');
+  const axis = document.getElementById('expenseWeeklyAxis');
   card.hidden = expenseView.period !== 'week' || expenseView.offset > 0 || Boolean(expenseLoadError);
-  if (card.hidden) { bars.replaceChildren(); legend.replaceChildren(); comparison.textContent = ''; return; }
+  if (card.hidden) { bars.replaceChildren(); legend.replaceChildren(); axis.replaceChildren(); comparison.textContent = ''; return; }
 
   const categoryId = expenseView.weeklyCategory;
   const { weeks, selectedPaise, previousPaise } = expenseWeeklySpending(expenses, expenseView.offset, categoryId);
-  const categories = categoryId === 'all'
-    ? EXPENSE_CATEGORIES.filter(category => weeks.some(week => week.byCategory[category.id] > 0))
+  const allCategories = categoryId === 'all';
+  const series = allCategories
+    ? [EXPENSE_WEEK_TOTAL_SERIES, ...EXPENSE_CATEGORIES.filter(category => weeks.some(week => week.byCategory[category.id] > 0))]
     : [expenseCategoryById(categoryId)];
-  legend.replaceChildren(...categories.map(category => {
+  legend.replaceChildren(...series.map(entry => {
     const item = document.createElement('li');
     const swatch = document.createElement('span');
-    swatch.style.backgroundColor = category.color;
+    swatch.style.backgroundColor = entry.color;
     swatch.setAttribute('aria-hidden', 'true');
-    item.append(swatch, category.label);
+    item.append(swatch, entry.label);
     return item;
   }));
   const delta = selectedPaise - previousPaise;
   const baseline = expenseView.offset === 0 ? 'the same days last week' : 'the previous week';
   const subject = expenseView.offset === 0 ? 'This week so far' : 'Selected week';
   const change = delta === 0 ? `same as ${baseline}` : `${formatExpenseMoney(Math.abs(delta))} ${delta > 0 ? 'more' : 'less'} than ${baseline}`;
-  const categoryLabel = categoryId === 'all' ? '' : ` · ${categories[0].label}`;
+  const categoryLabel = allCategories ? '' : ` · ${series[0].label}`;
   const caption = `${subject}${categoryLabel}: ${formatExpenseMoney(selectedPaise)} logged · ${change}.`;
   if (comparison.textContent !== caption) comparison.textContent = caption;
 
-  const max = Math.max(1, ...weeks.map(week => week.paise));
+  const step = expenseWeekAxisStep(weeks);
+  const max = step * EXPENSE_WEEK_AXIS_TICKS;
+  axis.replaceChildren(...Array.from({ length: EXPENSE_WEEK_AXIS_TICKS + 1 }, (_, index) => {
+    const tick = document.createElement('span');
+    tick.textContent = EXPENSE_AXIS_FORMATTER.format((max - index * step) / 100);
+    return tick;
+  }));
+  bars.style.setProperty('--expense-week-group-width', `${Math.max(86, series.length * 14 + 18)}px`);
   const focusedOffset = bars.contains(document.activeElement) ? document.activeElement.dataset.expenseWeekOffset : undefined;
-  let restoreFocus;
-  const rows = weeks.map(week => {
+  let restoreFocus, selectedGroup;
+  const groups = [...weeks].reverse().map(week => {
     const formatDate = { month: 'short', day: 'numeric' };
     const dates = `${week.start.toLocaleDateString(undefined, formatDate)} – ${addDays(week.end, -1).toLocaleDateString(undefined, formatDate)}`;
     const label = document.createElement('span');
@@ -6326,29 +6349,31 @@ function renderExpenseWeeklySpending() {
     label.textContent = week.offset === 0 ? 'This week so far' : dates;
     const amount = document.createElement('strong');
     amount.textContent = formatExpenseMoney(week.paise);
-    const track = document.createElement('span');
-    track.className = 'expense-week-track';
-    track.setAttribute('aria-hidden', 'true');
+    const columns = document.createElement('span');
+    columns.className = 'expense-week-columns';
+    columns.setAttribute('aria-hidden', 'true');
     const amounts = [];
-    for (const category of categories) {
-      const paise = week.byCategory[category.id];
-      if (!paise) continue;
-      const segment = document.createElement('span');
-      segment.dataset.category = category.id;
-      segment.style.width = `${100 * paise / max}%`;
-      segment.style.backgroundColor = category.color;
-      segment.title = `${category.label}: ${formatExpenseMoney(paise)}`;
-      track.append(segment);
-      amounts.push(segment.title);
+    for (const entry of series) {
+      const isWeeklyTotal = entry === EXPENSE_WEEK_TOTAL_SERIES;
+      const paise = isWeeklyTotal ? week.paise : (week.byCategory[entry.id] || 0);
+      const column = document.createElement('span');
+      column.dataset.category = entry.id;
+      column.style.height = `${100 * paise / max}%`;
+      column.style.backgroundColor = entry.color;
+      column.title = `${entry.label}: ${formatExpenseMoney(paise)}`;
+      columns.append(column);
+      if (paise && !isWeeklyTotal) amounts.push(column.title);
     }
 
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'expense-week-bar';
+    button.className = 'expense-week-group';
     button.dataset.expenseWeekOffset = String(week.offset);
-    button.setAttribute('aria-label', `${week.offset === 0 ? 'This week so far, ' : ''}${dates}${categoryLabel}: ${amount.textContent} logged${categoryId === 'all' && amounts.length ? `. ${amounts.join(', ')}` : ''}`);
-    button.setAttribute('aria-pressed', String(week.offset === expenseView.offset));
-    button.append(label, track, amount);
+    button.setAttribute('aria-label', `${week.offset === 0 ? 'This week so far, ' : ''}${dates}${categoryLabel}: ${amount.textContent} logged${allCategories && amounts.length ? `. ${amounts.join(', ')}` : ''}`);
+    const selected = week.offset === expenseView.offset;
+    button.setAttribute('aria-pressed', String(selected));
+    if (selected) selectedGroup = button;
+    button.append(columns, label, amount);
     button.addEventListener('click', () => {
       if (expenseView.offset === week.offset) return;
       expenseView.offset = week.offset;
@@ -6357,8 +6382,14 @@ function renderExpenseWeeklySpending() {
     if (button.dataset.expenseWeekOffset === focusedOffset) restoreFocus = button;
     return button;
   });
-  bars.replaceChildren(...rows);
+  bars.replaceChildren(...groups);
   restoreFocus?.focus({ preventScroll: true });
+  const scroll = document.getElementById('expenseWeeklyScroll');
+  if (selectedGroup && scroll.clientWidth) {
+    const viewport = scroll.getBoundingClientRect(), group = selectedGroup.getBoundingClientRect();
+    if (group.right > viewport.right) scroll.scrollLeft += group.right - viewport.right;
+    else if (group.left < viewport.left) scroll.scrollLeft -= viewport.left - group.left;
+  }
 }
 
 function renderExpenseSummary(entries) {

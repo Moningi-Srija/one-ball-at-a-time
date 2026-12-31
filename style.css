@@ -2796,20 +2796,23 @@ body.chart-expanded-open { overflow: hidden; }
 .expense-week-legend:empty { display: none; }
 .expense-week-legend li { display: flex; align-items: center; gap: 5px; }
 .expense-week-legend li span { width: 9px; height: 9px; border-radius: 3px; }
-.expense-week-bars { display: grid; gap: 3px; }
-.expense-week-bar { display: grid; grid-template-columns: clamp(105px, 17%, 140px) minmax(0, 1fr) clamp(90px, 17%, 140px); gap: 12px; align-items: center; width: 100%; min-height: 38px; padding: 6px 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--text); font: 400 12px/1.35 var(--sans); text-align: left; cursor: pointer; }
-.expense-week-bar:hover { background: #fff5fa; }
-.expense-week-bar[aria-pressed="true"] { background: #ffedf7; border-color: #e8b5ce; }
-.expense-week-bar strong { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.expense-week-track { display: flex; height: 12px; overflow: hidden; border-radius: 999px; background: #f5e8f5; }
-.expense-week-track span { flex: 0 0 auto; }
-.expense-week-track span + span { box-shadow: inset 1px 0 #ffffff80; }
-.expense-week-track span:last-child { border-radius: 0 999px 999px 0; }
+.expense-week-chart { --expense-week-plot: 176px; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px; margin-top: 16px; }
+.expense-week-axis { position: relative; display: flex; flex-direction: column; justify-content: space-between; height: var(--expense-week-plot); color: var(--text-dim); font-size: 10px; line-height: 0; text-align: right; }
+.expense-week-scroll { overflow-x: auto; padding-bottom: 8px; }
+.expense-week-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(var(--expense-week-group-width, 86px), 1fr); min-width: max-content; }
+.expense-week-group { display: grid; grid-template-rows: var(--expense-week-plot) auto auto; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0 7px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: 400 11px/1.35 var(--sans); text-align: center; cursor: pointer; }
+.expense-week-group:hover { background: #fff5fa; }
+.expense-week-group[aria-pressed="true"] { background: #ffedf7; box-shadow: inset 0 0 0 1px #e8b5ce; }
+.expense-week-group:focus-visible { outline-offset: -2px; }
+.expense-week-group strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.expense-week-columns { position: relative; z-index: 0; display: flex; gap: 3px; align-items: end; justify-content: center; }
+.expense-week-columns::before { content: ''; position: absolute; z-index: -1; inset: 0 -7px; border-bottom: 1px solid #e5d7e6; background: repeating-linear-gradient(to bottom, #e5d7e6 0 1px, transparent 1px 25%); pointer-events: none; }
+.expense-week-columns > span { flex: 1 1 0; min-width: 0; max-width: 24px; border-radius: 4px 4px 0 0; }
+.expense-week-columns > [data-category="total"]:not(:only-child) { margin-inline-end: 4px; }
 @media (max-width: 520px) {
   .expense-week-head { flex-direction: column; gap: 9px; }
   .expense-week-head select { min-width: 150px; }
-  .expense-week-bar { grid-template-columns: minmax(0, 1fr) minmax(0, max-content); gap: 4px 8px; padding: 6px 8px; }
-  .expense-week-track { grid-column: 1 / -1; grid-row: 2; height: 8px; }
+  .expense-week-chart { --expense-week-plot: 144px; }
 }
 .expense-chart-scroll { width: 100%; overflow-x: auto; padding-bottom: 4px; }
 .expense-chart-stage { position: relative; min-width: 100%; height: 290px; }
