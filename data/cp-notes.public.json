@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T23:12:53.713Z",
+  "generatedAt": "2027-01-01T09:12:22.521Z",
   "notes": [
     {
       "id": "DP037",
@@ -5064,6 +5064,32 @@
       "code": null,
       "language": null,
       "sourceUrl": null
+    },
+    {
+      "id": "lr-string-invariant-check",
+      "title": "LC777: match the pieces, not the empty slots",
+      "takeaway": "For XL → LX and RX → XR, the L/R order cannot change. Skip Xs with two pointers; each matched L must end at or left of its start, each R at or right.",
+      "details": "Matching non-X sequences already guarantees equal X counts when the lengths match. Preserve original indices by skipping Xs in place. A differing piece or only one pointer reaching the end rejects. For start LX and end XL, order matches but the L would move right, so reject. Both pointers move only forward: O(n) time, O(1) extra space. The construction in the companion proof note explains why the checks are enough.",
+      "tags": [
+        "strings",
+        "two-pointers"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/swap-adjacent-in-lr-string/description/"
+    },
+    {
+      "id": "lr-string-constructive-sufficiency",
+      "title": "LC777: prove reachability by constructing a move order",
+      "takeaway": "Show necessity by inspecting every legal move; show sufficiency by constructing one legal sequence. For LC777, place Ls leftmost first, then Rs rightmost first.",
+      "details": "NECESSARY: Legal swaps preserve L/R order; L only moves left and R only moves right. SUFFICIENT: Assume those checks pass. While placing Ls, earlier Ls are already at their targets. A preceding R starts at or left of its own target, which is strictly left of this L’s target, so it cannot block the path. Then place Rs rightmost first. Pieces to the right are already in target order beyond the current target, so each R can slide through Xs. Example: RXXLLX → RXLXLX → RXLLXX → XRLLXX. The solution checks the conditions without simulating moves or exploring the string-state graph.",
+      "tags": [
+        "strings",
+        "two-pointers"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/swap-adjacent-in-lr-string/description/"
     }
   ]
 }
