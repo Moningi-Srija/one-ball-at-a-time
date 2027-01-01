@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T11:55:24.941Z",
+  "generatedAt": "2027-01-01T13:48:31.432Z",
   "notes": [
     {
       "id": "DP037",
@@ -5210,6 +5210,32 @@
       ],
       "code": null,
       "language": null,
+      "sourceUrl": null
+    },
+    {
+      "id": "prime-buckets-vs-modular-division",
+      "title": "Prime bucket counts and prime arithmetic moduli solve different problems",
+      "takeaway": "A prime bucket count can break some repetitive key patterns. A prime arithmetic modulus guarantees that every nonzero residue has a multiplicative inverse. These are different reasons to use a prime.",
+      "details": "HASH BUCKETS: If the hash values are 0, 16, 32, 48, taking % 16 sends all four to bucket 0; % 17 gives 0, 16, 15, 14. The step 16 is coprime with 17, so the sequence visits all 17 residues before repeating. This is not a guarantee for arbitrary keys: multiples of 17 would still collide under % 17. A well-mixed hash can also work with a power-of-two bucket count. 1009 was an example, not a required capacity.\n\nMODULAR DIVISION: A prime modulus such as 1,000,000,007 makes every nonzero residue invertible. Modulo 7, the inverse of 2 is 4 because 2 * 4 % 7 = 1. So 3 divided by 2 modulo 7 is 3 * 4 % 7 = 5; check: 2 * 5 % 7 = 3. Zero never has an inverse, even with a prime modulus. For a composite modulus, a divisor is invertible only if it is coprime with the modulus. Addition and multiplication do not require a prime modulus.",
+      "tags": [
+        "math",
+        "cpp"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": null
+    },
+    {
+      "id": "cpp-hash-index-unsigned-remainder",
+      "title": "Why a C++ hash index is nonnegative even for a negative key",
+      "takeaway": "std::hash<int>{}(key) returns unsigned size_t. Taking its remainder with a positive bucket count gives an index in [0, count), regardless of the sign of key.",
+      "details": "A hash value is not the signed key. With signed ints, -3 % 16 is -3 in C++; to use the key itself as the input to modulo, compute the signed remainder first and add the positive modulus if it is negative. That gives 13. Don't mix a negative signed key directly with an unsigned bucket count and expect the signed-normalized result: the key can be converted to unsigned before the remainder. In both snippets, the divisor must be positive.",
+      "tags": [
+        "cpp",
+        "math"
+      ],
+      "code": "// Hash first: bucketCount is positive.\nstd::size_t bucket = std::hash<int>{}(key) % bucketCount;\n\n// Direct modulo: n is a positive signed int.\nint i = key % n;\nif (i < 0) i += n;",
+      "language": "cpp",
       "sourceUrl": null
     }
   ]
