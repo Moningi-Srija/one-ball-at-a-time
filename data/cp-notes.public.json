@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T09:12:22.521Z",
+  "generatedAt": "2027-01-01T09:16:47.267Z",
   "notes": [
     {
       "id": "DP037",
@@ -5089,6 +5089,19 @@
       ],
       "code": null,
       "language": null,
+      "sourceUrl": "https://leetcode.com/problems/swap-adjacent-in-lr-string/description/"
+    },
+    {
+      "id": "cpp-set-insert-result",
+      "title": "C++ sets: use insert’s bool to check and mark seen",
+      "takeaway": "For one-value insertion in std::set or std::unordered_set, insert(x) returns {iterator, inserted}. Use insert(x).second when you want to act only on a new value.",
+      "details": "READ ONLY: s.find(x) == s.end() means x is missing. If found, *it is the element itself, not a key-value pair like in a map. When you just need a bool, use s.contains(x) in C++20, or s.count(x) != 0 before C++20. Neither form modifies the set.\n\nCHECK AND INSERT: You can find first and insert only if missing, but insert(x).second does both in one container operation. With C++17 structured bindings, auto [it, inserted] = s.insert(x); gives the iterator and the bool names. it points to the element whether it was newly inserted or already present. A duplicate leaves the set unchanged and sets inserted to false.\n\nLC777 EXAMPLE: The reverse BFS uses seen.insert(next).second before queueing the next string. This is also useful whenever you want to process or count each distinct value exactly once.",
+      "tags": [
+        "cpp",
+        "graphs"
+      ],
+      "code": "// std::unordered_set<std::string> seen;\nif (seen.insert(next).second) {\n    q.push(next);  // First time this string was discovered.\n}",
+      "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/swap-adjacent-in-lr-string/description/"
     }
   ]
