@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T11:16:13.815Z",
+  "generatedAt": "2027-01-01T11:55:24.941Z",
   "notes": [
     {
       "id": "DP037",
@@ -5184,6 +5184,33 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/description/"
+    },
+    {
+      "id": "unordered-bucket-swap-and-pop",
+      "title": "Remove from an unordered vector bucket with swap-and-pop",
+      "takeaway": "If order is irrelevant, overwrite the removed element with the last element, then pop_back(). Once the position is known, removal is O(1) without shifting the suffix.",
+      "details": "In a chained hash set with vector buckets, first find the key in its bucket; this search still takes O(bucket size). Then move the last key into the hole and shrink the vector. For [7, 12, 17], removing 12 leaves [7, 17]. For [7, 12, 17, 22], removing 12 leaves [7, 22, 17], which shows why this does not preserve order. For ints, assignment is enough; no actual swap is needed. If you separately track indices, update the moved element’s index.",
+      "tags": [
+        "cpp",
+        "complexity"
+      ],
+      "code": "auto it = std::find(bucket.begin(), bucket.end(), key);\nif (it != bucket.end()) {\n    *it = bucket.back();\n    bucket.pop_back();\n}",
+      "language": "cpp",
+      "sourceUrl": null
+    },
+    {
+      "id": "linear-probing-tombstones-grow",
+      "title": "Linear probing: stop at Empty, probe past Deleted, rehash to grow",
+      "takeaway": "Linear probing walks a flat array from hash(key) % capacity. An Empty slot ends lookup; a Deleted slot doesn’t. Rehash live keys when the table gets crowded.",
+      "details": "TRACE: With home index key % 16, 7 and 23 both start at slot 7. Put 7 at 7 and 23 at 8. Deleting 7 leaves a tombstone, so lookup for 23 keeps going to slot 8. On insertion, remember the first tombstone but keep probing for a duplicate. Only reuse that tombstone once you reach Empty without finding the key.\n\nGROWTH: In the discussed implementation, 16 is only the initial capacity. used counts Occupied + Deleted, because both prolong unsuccessful probes. The next new insertion at used >= capacity / 2 doubles the table. Reinsert only live keys: the modulus changed, so a key may have a different home slot, and tombstones can be discarded. Reusing a tombstone does not increase used. Growth protects probe lengths in typical cases, not against every possible cluster.",
+      "tags": [
+        "cpp",
+        "state-design",
+        "complexity"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": null
     }
   ]
 }
