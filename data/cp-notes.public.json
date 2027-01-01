@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T13:48:31.432Z",
+  "generatedAt": "2027-01-01T14:00:18.190Z",
   "notes": [
     {
       "id": "DP037",
@@ -5237,6 +5237,19 @@
       "code": "// Hash first: bucketCount is positive.\nstd::size_t bucket = std::hash<int>{}(key) % bucketCount;\n\n// Direct modulo: n is a positive signed int.\nint i = key % n;\nif (i < 0) i += n;",
       "language": "cpp",
       "sourceUrl": null
+    },
+    {
+      "id": "freq-stack-push-history-by-level",
+      "title": "FreqStack: store push history in a stack for each frequency",
+      "takeaway": "A push that raises x to frequency f appends x to stack f. Pop the newest record from the highest nonempty stack; x’s lower-frequency record is already there.",
+      "details": "LC895: pop only one occurrence of the most frequent value; among tied values, remove the most recent surviving occurrence. With push(5), push(7), push(5), push(7), group 1 = [5, 7] and group 2 = [5, 7]. Pop 7 from group 2 and decrement freq[7]. Do not push 7 to group 1: the older push is already recorded there. Moving it would incorrectly make it more recent. For a zero-based vector of vectors, frequency f lives at index f - 1. The last vector is the highest frequency; its back is the latest push at that frequency. If that vector becomes empty, pop the whole vector. There are no gaps below it: any value at frequency f still has its records at levels 1 through f. Expected amortized O(1) per operation with a hash map and vectors.",
+      "tags": [
+        "state-design",
+        "cpp"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/maximum-frequency-stack/description/"
     }
   ]
 }
