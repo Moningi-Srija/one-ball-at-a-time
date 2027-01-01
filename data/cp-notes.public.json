@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T14:37:33.345Z",
+  "generatedAt": "2027-01-01T20:41:00.882Z",
   "notes": [
     {
       "id": "DP037",
@@ -5250,6 +5250,19 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://leetcode.com/problems/maximum-frequency-stack/description/"
+    },
+    {
+      "id": "neighboring-xor-wraparound",
+      "title": "Neighboring XOR: the starting bit cancels in the wraparound check",
+      "takeaway": "Build the binary array from either starting bit using O[i+1] = O[i] XOR D[i]. The starting bit cancels when checking the last edge, so a solution exists exactly when the XOR of all D is zero.",
+      "details": "LC2683: D stores the XOR of adjacent bits, including the last-to-first edge. Choosing O1 fixes every later bit. For three bits, O3 = O1 XOR D1 XOR D2, so O3 XOR O1 = D1 XOR D2. That matches the required D3 exactly when D1 XOR D2 XOR D3 = 0. The same cancellation works at any length. This proves sufficiency: the construction already satisfies all the other edges. Necessity also follows by XORing every edge, since each original bit occurs twice. With D = [1, 0, 1], starting from 0 gives [0, 1, 1]; starting from 1 gives [1, 0, 0]. If the check passes, both complementary arrays work; if it fails, neither does. The submission just XORs the input in O(n) time and O(1) extra space.",
+      "tags": [
+        "bit-manipulation",
+        "math"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/neighboring-bitwise-xor/description/"
     }
   ]
 }
