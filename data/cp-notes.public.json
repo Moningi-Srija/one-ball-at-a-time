@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T10:43:28.884Z",
+  "generatedAt": "2027-01-01T10:58:20.843Z",
   "notes": [
     {
       "id": "DP037",
@@ -5156,6 +5156,19 @@
         "graphs"
       ],
       "code": "if (dp.emplace(next, false).second) {\n    order.push_back(next);\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/swap-adjacent-in-lr-string/description/"
+    },
+    {
+      "id": "range-for-neighbors-once",
+      "title": "C++ range-for evaluates neighbors once per loop",
+      "takeaway": "In for (const auto& next : neighbors(curr)), C++ calls neighbors(curr) once when entering that loop. If it returns a vector by value, that vector stays alive until the loop exits.",
+      "details": "LC777: each state generates its neighbor vector once for that range-for. The loop walks the same vector, and const auto& avoids copying each string just to inspect it. Naming the returned vector before the loop is equally fine for readability. Re-entering the loop for another state or generating neighbors again in the backward DP pass makes a fresh call; there is no cache across loops. This lifetime guarantee covers a vector returned directly by value, not a dangling reference returned by a function.",
+      "tags": [
+        "cpp",
+        "graphs"
+      ],
+      "code": "// Option 1: the returned vector lives through this loop.\nfor (const auto& next : neighbors(curr)) {\n    visit(next);\n}\n\n// Option 2: name the vector explicitly. Use either version.\nauto nextStates = neighbors(curr);\nfor (const auto& next : nextStates) {\n    visit(next);\n}",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/swap-adjacent-in-lr-string/description/"
     }
