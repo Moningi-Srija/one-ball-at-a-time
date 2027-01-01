@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T10:58:20.843Z",
+  "generatedAt": "2027-01-01T11:16:13.815Z",
   "notes": [
     {
       "id": "DP037",
@@ -5171,6 +5171,19 @@
       "code": "// Option 1: the returned vector lives through this loop.\nfor (const auto& next : neighbors(curr)) {\n    visit(next);\n}\n\n// Option 2: name the vector explicitly. Use either version.\nauto nextStates = neighbors(curr);\nfor (const auto& next : nextStates) {\n    visit(next);\n}",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/swap-adjacent-in-lr-string/description/"
+    },
+    {
+      "id": "balloon-arrows-earliest-end-exchange",
+      "title": "Balloon intervals: sort by the earliest end, then shoot there",
+      "takeaway": "To hit closed intervals with the fewest points, process increasing right endpoints. When an interval is uncovered, choose its right endpoint: no remaining interval ends earlier.",
+      "details": "HOW TO DISCOVER IT: Start by trying the rightmost point to catch intervals that start farther right. Then ask what could go wrong: another interval might start and finish before that point. That objection suggests handling the earliest-ending interval first, so no remaining interval can finish before the arrow.\n\nEXCHANGE: Let r be the earliest end among the remaining intervals. Any optimal solution places some point x ≤ r inside that earliest-ending interval. For every remaining interval [l, e] that x covers, l ≤ x ≤ r and e ≥ r. Moving x to r keeps all those intervals covered and does not add a point. Repeat on the uncovered intervals.\n\nSCAN: After sorting, an interval's end is at least the last chosen point, so only check its start. Choose a new point only when start > lastPoint; equality is covered. Example [1, 3], [2, 4], [4, 6]: choose 3, skip [2, 4], then choose 6 (4 would also work for this example). Sorting by start and shooting at the first interval's end does not give the same guarantee: [1, 10] and [2, 3] can share a point at 3, but shooting first at 10 misses the second.",
+      "tags": [
+        "greedy",
+        "counting"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/description/"
     }
   ]
 }
