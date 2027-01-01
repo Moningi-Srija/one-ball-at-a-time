@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T09:34:51.704Z",
+  "generatedAt": "2027-01-01T10:43:28.884Z",
   "notes": [
     {
       "id": "DP037",
@@ -5115,6 +5115,47 @@
         "strings"
       ],
       "code": "for (int i = 0; i + 1 < n; ++i) {\n    bool moveL = curr[i] == 'X' && curr[i + 1] == 'L';\n    bool moveR = curr[i] == 'R' && curr[i + 1] == 'X';\n    if (!moveL && !moveR) continue;\n    std::string next = curr;\n    std::swap(next[i], next[i + 1]);\n    // Explore this one neighbor.\n}",
+      "language": "cpp",
+      "sourceUrl": "https://leetcode.com/problems/swap-adjacent-in-lr-string/description/"
+    },
+    {
+      "id": "lr-string-bfs-layer-score",
+      "title": "LC777: a score tells you which BFS layer a string belongs to",
+      "takeaway": "Define score = sum of R indices − sum of L indices. Every legal move adds exactly 1, so among reachable strings, BFS layer k is exactly the states with score(start) + k.",
+      "details": "An R moving right increases its index by 1. An L moving left decreases its index by 1, but L indices are subtracted. Thus every path to the same string has the same length. Example at zero-based indices: RXL has score −2. Its two neighbors XRL and RLX both have score −1 and are in layer 1. A matching score alone does not make an arbitrary string reachable. In general, BFS layers group states by shortest edge distance; look for a problem-specific score only when you can prove how it changes.",
+      "tags": [
+        "graphs",
+        "strings",
+        "state-design"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/swap-adjacent-in-lr-string/description/"
+    },
+    {
+      "id": "layered-bfs-reverse-dp-order",
+      "title": "Reverse a layered BFS order to fill successor DP",
+      "takeaway": "When every edge goes from layer k to k + 1, keep BFS discovery order and scan it backward to fill a DP that reads successors.",
+      "details": "In LC777, each legal swap increases the position score by exactly one. A vector plus a head index acts as a queue but retains the processed states. First discover from start; then seed dp[end] = true and compute dp[curr] as the OR of dp[next] over forward neighbors. With RXL and target RLX, the order is RXL, XRL, RLX; backward, RLX is true, XRL is false, and RXL is true because it can move to RLX. This is a reverse topological order, like iterating high to low when dp[i] needs dp[i+1]. Ordinary BFS order is not always topological: verify the edge direction. Here a reverse-layer rolling DP could keep only adjacent layers of values, but this version stores all states, which can still be exponential. BFS alone already decides LC777 reachability; this is a tabulation exercise.",
+      "tags": [
+        "graphs",
+        "dynamic-programming",
+        "state-design"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/swap-adjacent-in-lr-string/description/"
+    },
+    {
+      "id": "cpp-map-emplace-new-key",
+      "title": "C++ maps: emplace a default only when the key is new",
+      "takeaway": "For a map with unique keys, emplace(key, value) returns {iterator, inserted}. Check .second to act only on the first insertion without overwriting any existing value.",
+      "details": "In LC777 BFS, dp.emplace(next, false).second is true for a newly discovered string. Only then append it to order. If dp[next] is already true, emplace(next, false) does not change it. This is equivalent to find(next) == end(), then inserting false and enqueueing. Bare dp[next] = false is not equivalent: it resets existing entries. The same first-insertion flag idea works for std::map and std::unordered_map, like insert in a set.",
+      "tags": [
+        "cpp",
+        "graphs"
+      ],
+      "code": "if (dp.emplace(next, false).second) {\n    order.push_back(next);\n}",
       "language": "cpp",
       "sourceUrl": "https://leetcode.com/problems/swap-adjacent-in-lr-string/description/"
     }
