@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-02T04:36:15.914Z",
+  "generatedAt": "2027-01-02T04:50:07.135Z",
   "notes": [
     {
       "id": "DP037",
@@ -5269,6 +5269,19 @@
       "title": "25 horses: compare group winners to eliminate horses that never raced",
       "takeaway": "When races give rankings but no times, compare the group winners. Their results combine with earlier rankings by transitivity. For a top-three search, rule out any horse with three known faster horses.",
       "details": "Five races rank groups of five. Race 6 ranks just the winners; rename their groups so A1 is faster than B1, then C1, D1, E1. A1 is now the overall fastest. Every horse in D or E loses to at least A1, B1, and C1. B3 loses to A1, B1, and B2 even though B3 did not run in race 6. C2 loses to A1, B1, and C1. Together with ruling out fourth place or worse within any group, this leaves exactly A2, A3, B1, B2, C1 for race 7. Its top two are second and third overall.\n\nHOW TO FIND THE IDEA: After the first races, ask what information is missing: the groups are ordered internally but have no comparisons between them. Compare representatives that already dominate their own groups. Then ask “Who is already known to lose to three distinct horses?” instead of trying to sort everyone. Each earlier group winner and each earlier horse in the candidate’s own group supplies a known faster horse.",
+      "tags": [
+        "math",
+        "counting"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": null
+    },
+    {
+      "id": "top-three-horses-six-race-lower-bound",
+      "title": "25 horses: why six races cannot guarantee the top three",
+      "takeaway": "To prove a lower bound, choose race outcomes consistent with everything seen so far. Put unbeaten horses ahead of previously beaten ones; even after race six, keep at least four possible top-three horses.",
+      "details": "One race of at most five gives at most four horses their first loss, so at least five are unbeaten after five races. Rank unbeaten entrants ahead of previously beaten entrants, which is consistent because an unbeaten horse has no known predecessor. A horse with at most two known faster horses, counting transitive comparisons too, can still fit into a top three consistent with all races.\n\nIF AN UNBEATEN HORSE SITS OUT RACE 6: With fewer than three unbeaten entrants, at least four remain unbeaten. Otherwise the first three finishers each have at most two known faster horses, and the unbeaten horse sitting out is a fourth candidate.\n\nIF ALL UNBEATEN HORSES ENTER RACE 6: There are exactly five, so each earlier race dealt four first losses and used five unbeaten entrants. Pick an earlier winner to win race 6. Its earlier runner-up never raced again because all races used unbeaten horses. It has only that winner known faster, so it is a fourth candidate alongside race 6’s first three finishers.\n\nFour possible candidates mean the top three are not determined. The companion winners-race construction shows seven races are enough, so seven is minimal.",
       "tags": [
         "math",
         "counting"
