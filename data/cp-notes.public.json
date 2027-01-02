@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-02T05:05:58.512Z",
+  "generatedAt": "2027-01-02T05:35:19.047Z",
   "notes": [
     {
       "id": "DP037",
@@ -5302,6 +5302,19 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://leetcode.com/problems/min-stack/description/"
+    },
+    {
+      "id": "two-sum-iii-add-vs-find",
+      "title": "Two Sum III: decide whether add or find does the work",
+      "takeaway": "A frequency map keeps add cheap; caching pair sums makes find cheap. When caching sums, pair the incoming value with earlier values before inserting it, so it cannot pair with itself.",
+      "details": "With u distinct values, a frequency map uses O(u) space, expected amortized O(1) add, and expected O(u) find: scan the keys and look up target - x. If the complement equals x, require a count of at least two. The pair-sum cache moves the scan to add (expected amortized O(u + 1)) and makes find one expected O(1) lookup, using O(u + s) space for s distinct achievable sums, with s = O(u²). The first add(3) cannot record 6 by pairing with itself. The second add(3) can record 6 because an earlier 3 is already present. Prefer the frequency map by default; consider caching sums when finds dominate and memory allows.",
+      "tags": [
+        "state-design",
+        "complexity"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://algo.monster/liteproblems/170"
     }
   ]
 }
