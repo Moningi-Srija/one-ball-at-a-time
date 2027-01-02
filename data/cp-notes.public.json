@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-02T05:35:19.047Z",
+  "generatedAt": "2027-01-02T05:42:20.920Z",
   "notes": [
     {
       "id": "DP037",
@@ -5315,6 +5315,18 @@
       "code": null,
       "language": null,
       "sourceUrl": "https://algo.monster/liteproblems/170"
+    },
+    {
+      "id": "cpp-vector-insert-front",
+      "title": "C++ vector: insert at the front with begin()",
+      "takeaway": "Use v.insert(v.begin(), value) to prepend to a vector. insert places the value before the given iterator.",
+      "details": "In Plus One, [9, 9] becomes [0, 0] after the carry moves through both digits. If the carry is still 1 after the loop, prepend 1 to get [1, 0, 0]. Inserting at the front takes O(n) because the existing elements shift right.",
+      "tags": [
+        "cpp"
+      ],
+      "code": "digits.insert(digits.begin(), 1);",
+      "language": "cpp",
+      "sourceUrl": null
     }
   ]
 }
