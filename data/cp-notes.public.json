@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-02T04:50:07.135Z",
+  "generatedAt": "2027-01-02T05:05:58.512Z",
   "notes": [
     {
       "id": "DP037",
@@ -5289,6 +5289,19 @@
       "code": null,
       "language": null,
       "sourceUrl": null
+    },
+    {
+      "id": "min-stack-pop-reveals-old-min",
+      "title": "Min Stack: pop reveals the old minimum",
+      "takeaway": "Save {value, minSoFar} in each stack entry. Pop removes the current entry, revealing the minimum that was already saved for the remaining stack.",
+      "details": "Each entry stores the minimum from the bottom through that entry. Push 5, 2, 1 to get {5,5}, {2,2}, {1,1}. When you pop 1, the new top is {2,2}, so getMin() reads 2 without recomputing anything. The same logic handles duplicate minima: popping one copy leaves the other copy's minimum intact. Push computes the next minimum; pop just removes the top pair. All operations are O(1).",
+      "tags": [
+        "state-design",
+        "cpp"
+      ],
+      "code": null,
+      "language": null,
+      "sourceUrl": "https://leetcode.com/problems/min-stack/description/"
     }
   ]
 }
